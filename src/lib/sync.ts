@@ -106,6 +106,12 @@ function toBase64(s: string) {
   return btoa(bin);
 }
 
+function fromBase64(b64: string) {
+  const bin = atob(b64.replace(/\s/g, ''));
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
 async function fetchRemote(cfg: SyncConfig): Promise<{ sha?: string; payload: Payload | null }> {
   const meta = await gh(cfg, `contents/${FILE}`);
   if (meta.status === 404) {
@@ -114,10 +120,19 @@ async function fetchRemote(cfg: SyncConfig): Promise<{ sha?: string; payload: Pa
     if (repo.status === 404) throw new GitHubError(`“${cfg.repo}” reposu bulunamadı ya da anahtarın erişimi yok.`, 404);
     return { payload: null };
   }
-  const { sha } = (await meta.json()) as { sha: string };
-  const raw = await gh(cfg, `contents/${FILE}?ref=${sha}`, {}, 'application/vnd.github.raw+json');
-  const payload = JSON.parse(await raw.text()) as Payload;
-  if (payload.app !== 'cultura') throw new Error('Repodaki data.json bir Cultura dosyası değil.');
+  const info = (await meta.json()) as { sha: string; content?: string; encoding?: string };
+  const sha = info.sha;
+  // ≤1 MB: içerik meta yanıtında base64 gelir; daha büyükse git blob API'si
+  let b64 = info.encoding === 'base64' && info.content ? info.content : '';
+  if (!b64) {
+    const blob = (await (await gh(cfg, `git/blobs/${sha}`)).json()) as { content: string };
+    b64 = blob.content;
+  }
+  const text = fromBase64(b64);
+  if (!text.trim()) return { sha, payload: null }; // boş dosya: üzerine yazılır
+  let payload: Payload;
+  try { payload = JSON.parse(text) as Payload; } catch { throw new Error('Repodaki data.json okunamadı (bozuk JSON).'); }
+  if (payload.app !== 'cultura') throw new Error('Repodaki data.json bir Cultura dosyası değil. Bu repoyu yalnızca Cultura verisi için kullan.');
   if (payload.schemaVersion > SCHEMA_VERSION) throw new Error('Diğer cihazda uygulamanın daha yeni sürümü var. Bu cihazda uygulamayı kapatıp yeniden aç.');
   return { sha, payload };
 }
