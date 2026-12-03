@@ -161,3 +161,7 @@ export interface Airing {
   lastAired?: AirEp;
   checkedAt: string;
 }
+
+export interface Collection { id: string; name: string; description?: string; createdAt: string; updatedAt: string }
+/** id = `${collectionId}:${contentId}` (aynı içerik bir listeye bir kez girer) */
+export interface CollectionItem { id: string; collectionId: string; contentId: string; addedAt: string }

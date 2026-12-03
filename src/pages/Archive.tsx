@@ -3,6 +3,7 @@ import Title from '../components/Title';
 import { useMemo, useState } from 'react';
 import { Link, Route, Routes, useNavigate } from 'react-router-dom';
 import AddSearch from '../components/AddSearch';
+import { ManageCollections } from '../components/Collections';
 import { Chips, Progress } from '../components/ui';
 import { db } from '../db/db';
 import { BOOK_FORMATS, CONTENT_TYPES, STATUSES, type BookFormat, type ContentType, type Status } from '../db/types';
@@ -35,6 +36,11 @@ function ArchiveList() {
   const [status, setStatus] = useState<Filter>(() => readPref('a.status', ''));
   const [format, setFormat] = useState<BookFormat | ''>(() => readPref('a.format', ''));
   const [adding, setAdding] = useState(false);
+  const [col, setCol] = useState<string>(() => readPref('a.col', ''));
+  const [managing, setManaging] = useState(false);
+  const collections = useLiveQuery(() => db.collections.orderBy('name').toArray(), []) ?? [];
+  const colItems = useLiveQuery(() => db.collectionItems.where('collectionId').equals(col || '-').toArray(), [col]);
+  const inCol = useMemo(() => new Set((colItems ?? []).map((i) => i.contentId)), [colItems]);
 
   const contents = useLiveQuery(() => db.contents.orderBy('updatedAt').reverse().toArray(), []);
   const editions = useLiveQuery(() => db.editions.toArray(), []);
@@ -54,6 +60,7 @@ function ArchiveList() {
     (c) =>
       (!type || c.type === type) &&
       matchFilter(c, status, airInfo.get(c.id)) &&
+      (!col || inCol.has(c.id)) &&
       (!format || (c.type === 'book' && formatsBy.get(c.id)?.has(format))) &&
       matches(q, c.title, c.originalTitle, c.creator, c.genre, c.platform, c.cast, c.notes),
   );
@@ -69,6 +76,16 @@ function ArchiveList() {
         onChange={(e) => upd('a.q', setQ)(e.target.value)} aria-label="Ara" />
       <Chips value={type} options={CONTENT_TYPES} onChange={upd('a.type', (v: ContentType | '') => { setType(v); if (v !== 'book') setFormat(''); if (v && v !== 'series' && (status === 'new' || status === 'soon')) { writePref('a.status', ''); setStatus(''); } })} all="Tümü" />
       <Chips value={status} options={filterLabels(type)} onChange={upd('a.status', setStatus)} all="Her durum" />
+      {collections.length > 0 && (
+        <div className="chips">
+          <button className={'chip' + (!col ? ' on' : '')} onClick={() => upd('a.col', setCol)('')}>Tüm koleksiyonlar</button>
+          {collections.map((c) => (
+            <button key={c.id} className={'chip' + (col === c.id ? ' on' : '')} onClick={() => upd('a.col', setCol)(col === c.id ? '' : c.id)}>▣ {c.name}</button>
+          ))}
+          <button className="chip" onClick={() => setManaging(true)} aria-label="Koleksiyonları düzenle">✎</button>
+        </div>
+      )}
+      {managing && <ManageCollections onClose={() => setManaging(false)} />}
       {type === 'book' && <Chips value={format} options={BOOK_FORMATS} onChange={upd('a.format', setFormat)} all="Her format" />}
 
       {contents === undefined ? null : contents.length === 0 ? (

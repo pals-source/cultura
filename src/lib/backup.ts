@@ -27,6 +27,8 @@ const REQUIRED: Partial<Record<TableName, string[]>> = {
   knowledge: ['id', 'title', 'category'],
   answers: ['id', 'contentId', 'question'],
   reviews: ['id', 'due'],
+  collections: ['id', 'name'],
+  collectionItems: ['id', 'collectionId', 'contentId'],
   settings: ['key'],
 };
 

@@ -4,6 +4,7 @@ import { statusOptions } from '../lib/status';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import AskSection from '../components/AskSection';
+import { CollectionPicker } from '../components/Collections';
 import ContentForm from '../components/ContentForm';
 import { Chips, confirmDelete, Field, numOrUndef, Progress } from '../components/ui';
 import {
@@ -53,6 +54,7 @@ export default function ContentDetail() {
       {c.type === 'book' && <BookSection c={c} />}
       {c.type === 'series' && <SeriesSection c={c} />}
       <AskSection c={c} />
+      <CollectionPicker contentId={c.id} />
 
       <div className="card">
         <dl className="meta">

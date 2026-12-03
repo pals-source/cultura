@@ -33,7 +33,8 @@ export async function setStatus(id: string, status: Status) {
 }
 
 export async function deleteContent(id: string) {
-  await db.transaction('rw', [db.contents, db.editions, db.quotes, db.episodes, db.watchEvents, db.answers], async () => {
+  await db.transaction('rw', [db.contents, db.editions, db.quotes, db.episodes, db.watchEvents, db.answers, db.collectionItems], async () => {
+    await db.collectionItems.where('contentId').equals(id).delete();
     await db.answers.where('contentId').equals(id).delete();
     await db.editions.where('contentId').equals(id).delete();
     await db.quotes.where('contentId').equals(id).delete();

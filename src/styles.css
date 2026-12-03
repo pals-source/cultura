@@ -198,3 +198,20 @@ details summary { cursor: pointer; }
 .subtitle { display: block; font-weight: 300; font-size: .82em; color: var(--muted); line-height: 1.3; }
 h1 .subtitle { font-size: .62em; margin-top: 2px; }
 .badge.new { background: var(--primary); color: var(--primary-text); }
+.events { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+.events li { display: grid; grid-template-columns: 46px 1fr auto; gap: 8px; align-items: start; }
+.events li b { color: var(--accent); }
+.events .btn { min-height: 28px; padding: 2px 8px; }
+.clamp4 { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+.bars { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; height: 160px; margin: 14px 0 8px; align-items: end; border-bottom: 1px solid var(--border); padding-top: 18px; }
+.bar-col { all: unset; position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; cursor: pointer; }
+.bar { width: 70%; max-width: 22px; background: var(--primary); border-radius: 4px 4px 0 0; min-height: 0; }
+.bar-x { position: absolute; bottom: -20px; font-size: .65rem; color: var(--muted); }
+.bar-tip { position: absolute; top: -18px; font-size: .75rem; font-weight: 600; background: var(--text); color: var(--bg); padding: 0 6px; border-radius: 6px; }
+.bars + details { margin-top: 26px; }
+.tbl { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.tbl td, .tbl th { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--border); }
+.hbars { display: grid; gap: 8px; }
+.hbar-row { display: grid; grid-template-columns: 90px 1fr 24px; gap: 8px; align-items: center; }
+.hbar-track { height: 10px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+.hbar { display: block; height: 100%; background: var(--primary); border-radius: 0 4px 4px 0; }

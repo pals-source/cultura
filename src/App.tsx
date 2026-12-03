@@ -4,6 +4,7 @@ import Archive from './pages/Archive';
 import KnowledgePage from './pages/Knowledge';
 import Subscriptions from './pages/Subscriptions';
 import Settings from './pages/Settings';
+import Stats from './pages/Stats';
 
 const NAV = [
   { to: '/', label: 'Ana sayfa', icon: '⌂' },
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="/bilgi/*" element={<KnowledgePage />} />
           <Route path="/uyelikler/*" element={<Subscriptions />} />
           <Route path="/ayarlar" element={<Settings />} />
+          <Route path="/istatistik" element={<Stats />} />
         </Routes>
       </main>
     </div>

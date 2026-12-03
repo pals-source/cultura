@@ -11,6 +11,7 @@ import { formatDate } from '../lib/text';
 import { useSyncState } from '../components/SyncCard';
 import { useDueCount } from '../components/Review';
 import { useAirInfo } from '../lib/airInfo';
+import DiscoverCard from '../components/DiscoverCard';
 
 export default function Home() {
   const nav = useNavigate();
@@ -44,7 +45,8 @@ export default function Home() {
     data.contents.filter((c) => c.type === t && c.status === 'completed' && c.endDate?.startsWith(String(year))).length;
   const doneNoDate = data.contents.filter((c) => c.status === 'completed' && !c.endDate && c.type !== 'series').length;
   const yearEvents = data.events.filter((w) => w.date.startsWith(String(year)));
-  const minutes = yearEvents.reduce((a, w) => a + (w.minutes ?? 0), 0);
+  const minutes = yearEvents.reduce((a, w) => a + (w.minutes ?? 0), 0) +
+    data.contents.filter((c) => c.type === 'film' && c.status === 'completed' && c.endDate?.startsWith(String(year))).reduce((a, c) => a + (c.duration ?? 0), 0);
   const unknownMin = yearEvents.filter((w) => !w.minutes).length;
   const backupAge = data.lastBackup ? daysUntil(new Date().toISOString().slice(0, 10), new Date(data.lastBackup)) : null;
   const empty = data.contents.length === 0 && data.subs.length === 0 && data.knowledgeCount === 0;
@@ -128,8 +130,10 @@ export default function Home() {
         </div>
       )}
 
+      <DiscoverCard />
+
       <div>
-        <h2>{year} özeti</h2>
+        <div className="spread"><h2>{year} özeti</h2><Link to="/istatistik" className="small">Tüm istatistikler ›</Link></div>
         <div className="stats">
           <Stat n={doneThisYear('book')} label="kitap bitti" />
           <Stat n={doneThisYear('film')} label="film izlendi" />
