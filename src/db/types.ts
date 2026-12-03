@@ -1,0 +1,123 @@
+export type ContentType = 'book' | 'film' | 'series' | 'documentary' | 'article' | 'podcast';
+export type Status = 'planned' | 'in_progress' | 'completed' | 'dropped';
+
+export const CONTENT_TYPES: Record<ContentType, string> = {
+  book: 'Kitap',
+  film: 'Film',
+  series: 'Dizi',
+  documentary: 'Belgesel',
+  article: 'Makale',
+  podcast: 'Podcast',
+};
+
+export const STATUSES: Record<Status, string> = {
+  planned: 'Planlandı',
+  in_progress: 'Devam ediyor',
+  completed: 'Tamamlandı',
+  dropped: 'Yarım bırakıldı',
+};
+
+export interface Content {
+  id: string;
+  type: ContentType;
+  title: string;
+  creator?: string; // yazar / yönetmen / yapımcı
+  year?: number;
+  genre?: string;
+  platform?: string;
+  cast?: string;
+  status: Status;
+  progress: number; // 0–100
+  rating?: number; // 1–10, boş = puansız
+  notes?: string;
+  url?: string;
+  duration?: number; // dakika
+  startDate?: string; // YYYY-MM-DD
+  endDate?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type BookFormat = 'physical' | 'kindle' | 'digital' | 'audio';
+export const BOOK_FORMATS: Record<BookFormat, string> = {
+  physical: 'Fiziksel',
+  kindle: 'Kindle',
+  digital: 'Dijital',
+  audio: 'Sesli',
+};
+
+export interface BookEdition {
+  id: string;
+  contentId: string;
+  format: BookFormat;
+  isbn?: string;
+  shelf?: string;
+  pagesTotal?: number;
+  pagesRead?: number;
+}
+
+export interface Quote {
+  id: string;
+  contentId: string;
+  text: string;
+  location?: string;
+  createdAt: string;
+}
+
+export interface Episode {
+  id: string;
+  contentId: string;
+  season: number;
+  number: number;
+  title?: string;
+}
+
+export interface WatchEvent {
+  id: string;
+  contentId: string;
+  episodeId: string;
+  date: string; // ISO
+  minutes?: number;
+}
+
+export type Cadence = 'monthly' | 'yearly' | 'free';
+export type SubStatus = 'active' | 'paused' | 'cancelled';
+export const CADENCES: Record<Cadence, string> = { monthly: 'Aylık', yearly: 'Yıllık', free: 'Ücretsiz' };
+export const SUB_STATUSES: Record<SubStatus, string> = { active: 'Aktif', paused: 'Durduruldu', cancelled: 'İptal' };
+
+export interface Subscription {
+  id: string;
+  name: string;
+  amount: number | null; // null = bilinmiyor (sıfır değil)
+  currency: string; // TRY, USD, EUR
+  cadence: Cadence;
+  nextRenewal?: string;
+  plan?: string;
+  url?: string;
+  status: SubStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const KNOWLEDGE_CATEGORIES = [
+  'Tarih', 'Coğrafya', 'Bilim', 'Sanat', 'Teknoloji', 'Felsefe', 'Din',
+  'Ekonomi', 'Kişiler', 'Mitoloji', 'Mimari', 'Spor', 'Diğer',
+] as const;
+
+export interface Knowledge {
+  id: string;
+  category: string;
+  title: string;
+  question?: string;
+  answer?: string;
+  sources: string[];
+  tags: string[];
+  relatedContentIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Setting {
+  key: string;
+  value: unknown;
+}
