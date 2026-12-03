@@ -1,8 +1,129 @@
-export default function HomePage() {
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import ContentForm from '../components/ContentForm';
+import { Progress } from '../components/ui';
+import { db } from '../db/db';
+import { CONTENT_TYPES, type ContentType } from '../db/types';
+import { daysUntil, money, summarize, upcomingRenewal } from '../lib/money';
+import { formatDate } from '../lib/text';
+
+export default function Home() {
+  const nav = useNavigate();
+  const [adding, setAdding] = useState<ContentType | null>(null);
+  const year = new Date().getFullYear();
+  const data = useLiveQuery(async () => {
+    const [contents, subs, events, lastBackup, knowledgeCount] = await Promise.all([
+      db.contents.toArray(), db.subscriptions.toArray(), db.watchEvents.toArray(),
+      db.settings.get('lastBackup'), db.knowledge.count(),
+    ]);
+    return { contents, subs, events, lastBackup: lastBackup?.value as string | undefined, knowledgeCount };
+  }, []);
+  if (!data) return null;
+
+  const inProgress = data.contents.filter((c) => c.status === 'in_progress')
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
+  const renewals = data.subs.filter((s) => s.status === 'active' && s.cadence !== 'free')
+    .map((s) => ({ s, date: upcomingRenewal(s) }))
+    .filter((x): x is { s: typeof x.s; date: string } => !!x.date && daysUntil(x.date) <= 14)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const cost = summarize(data.subs);
+
+  // Bu yılın istatistikleri: gerçek kayıtlardan, bitiş tarihi bilinmeyenler ayrı
+  const doneThisYear = (t: ContentType) =>
+    data.contents.filter((c) => c.type === t && c.status === 'completed' && c.endDate?.startsWith(String(year))).length;
+  const doneNoDate = data.contents.filter((c) => c.status === 'completed' && !c.endDate && c.type !== 'series').length;
+  const yearEvents = data.events.filter((w) => w.date.startsWith(String(year)));
+  const minutes = yearEvents.reduce((a, w) => a + (w.minutes ?? 0), 0);
+  const unknownMin = yearEvents.filter((w) => !w.minutes).length;
+  const backupAge = data.lastBackup ? daysUntil(new Date().toISOString().slice(0, 10), new Date(data.lastBackup)) : null;
+  const empty = data.contents.length === 0 && data.subs.length === 0 && data.knowledgeCount === 0;
+
   return (
-    <section>
-      <h1>Ana sayfa</h1>
-      <p className="empty">Yakında.</p>
+    <section className="stack">
+      <h1>Merhaba</h1>
+
+      {empty && (
+        <div className="card">
+          <b>Cultura'ya hoş geldin.</b>
+          <p className="muted" style={{ margin: '6px 0 0' }}>
+            Kitap, film ve dizilerini ekleyerek başla. Veriler yalnızca bu cihazda saklanır; Ayarlar'dan düzenli yedek almayı unutma.
+          </p>
+        </div>
+      )}
+
+      <div>
+        <h2 style={{ marginTop: 0 }}>Hızlı ekle</h2>
+        <div className="row">
+          {(['book', 'film', 'series', 'documentary', 'article', 'podcast'] as ContentType[]).map((t) => (
+            <button key={t} className="btn" onClick={() => setAdding(t)}>+ {CONTENT_TYPES[t]}</button>
+          ))}
+        </div>
+      </div>
+
+      {!empty && (backupAge === null || backupAge > 14) && (
+        <div className="card" style={{ borderColor: 'var(--accent)' }}>
+          <div className="spread">
+            <span className="small">{backupAge === null ? 'Henüz yedek almadın.' : `Son yedek ${backupAge} gün önce.`} Tarayıcı verisi silinirse arşiv kaybolabilir.</span>
+            <Link className="btn" to="/ayarlar">Yedekle</Link>
+          </div>
+        </div>
+      )}
+
+      <div>
+        <h2>Devam edenler</h2>
+        {inProgress.length === 0 ? <p className="empty">Şu an devam eden içerik yok.</p> : (
+          <div className="list">
+            {inProgress.map((c) => (
+              <Link key={c.id} to={`/arsiv/${c.id}`} className="card item">
+                <div className="spread"><span className="item-title">{c.title}</span><span className="badge">{CONTENT_TYPES[c.type]}</span></div>
+                <Progress value={c.progress} />
+                <div className="small muted" style={{ marginTop: 4 }}>%{c.progress}</div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {renewals.length > 0 && (
+        <div>
+          <h2>Yaklaşan yenilemeler</h2>
+          <div className="card list">
+            {renewals.map(({ s, date }) => (
+              <div key={s.id} className="spread">
+                <span>{s.name}</span>
+                <span className="small">{s.amount !== null ? money(s.amount, s.currency) + ' · ' : ''}{formatDate(date)} ({daysUntil(date) === 0 ? 'bugün' : `${daysUntil(date)} gün`})</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <h2>{year} özeti</h2>
+        <div className="stats">
+          <Stat n={doneThisYear('book')} label="kitap bitti" />
+          <Stat n={doneThisYear('film')} label="film izlendi" />
+          <Stat n={yearEvents.length} label="bölüm izlendi" />
+          <Stat n={minutes ? Math.round(minutes / 60) : '—'} label="saat izleme" />
+        </div>
+        <p className="small muted">
+          {doneNoDate > 0 && `${doneNoDate} tamamlanan içeriğin bitiş tarihi yok, yıla sayılmadı. `}
+          {unknownMin > 0 && `${unknownMin} bölüm izlemesinin süresi bilinmiyor (dizi süresini girersen hesaplanır). `}
+          {Object.entries(cost.byCurrency).map(([c, v]) => `Üyelikler: ${money(v, c)}/ay. `).join('')}
+        </p>
+      </div>
+
+      {adding && <ContentForm defaultType={adding} onClose={() => setAdding(null)} onSaved={(id) => nav(`/arsiv/${id}`)} />}
     </section>
+  );
+}
+
+function Stat({ n, label }: { n: number | string; label: string }) {
+  return (
+    <div className="card stat">
+      <div className="stat-n">{n}</div>
+      <div className="small muted">{label}</div>
+    </div>
   );
 }

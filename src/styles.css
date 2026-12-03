@@ -157,3 +157,6 @@ dl.meta dd { margin: 0; }
 .stack > * + * { margin-top: 14px; }
 input[type='checkbox'], input[type='radio'] { width: 20px; min-height: 20px; flex: none; accent-color: var(--primary); }
 input[type='range'] { accent-color: var(--primary); }
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (min-width: 640px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+.stat-n { font-size: 1.7rem; font-weight: 700; color: var(--primary); line-height: 1.1; }

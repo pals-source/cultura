@@ -1,8 +1,92 @@
-export default function SettingsPage() {
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect, useRef, useState } from 'react';
+import { db, requestPersistence } from '../db/db';
+import { counts, downloadBackup, parseBackup, restoreBackup } from '../lib/backup';
+import { formatDate } from '../lib/text';
+import { applyTheme, type Theme } from '../lib/theme';
+
+const LABELS: Record<string, string> = {
+  contents: 'içerik', editions: 'kitap kopyası', quotes: 'alıntı', episodes: 'bölüm',
+  watchEvents: 'izleme kaydı', subscriptions: 'üyelik', knowledge: 'bilgi notu',
+};
+
+export default function Settings() {
+  const theme = (useLiveQuery(() => db.settings.get('theme'), [])?.value as Theme | undefined) ?? 'system';
+  const lastBackup = useLiveQuery(() => db.settings.get('lastBackup'), [])?.value as string | undefined;
+  const stats = useLiveQuery(async () => ({
+    contents: await db.contents.count(), subscriptions: await db.subscriptions.count(), knowledge: await db.knowledge.count(),
+  }), []);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [persisted, setPersisted] = useState<boolean | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { navigator.storage?.persisted?.().then(setPersisted).catch(() => {}); }, []);
+
+  async function setTheme(t: Theme) {
+    await db.settings.put({ key: 'theme', value: t });
+    applyTheme(t);
+  }
+
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    setMsg(null);
+    try {
+      const b = parseBackup(await file.text());
+      const n = counts(b);
+      const summary = Object.entries(n).filter(([k, v]) => v && LABELS[k]).map(([k, v]) => `${v} ${LABELS[k]}`).join(', ') || 'boş yedek';
+      if (!window.confirm(`Yedek (${formatDate(b.exportedAt)}): ${summary}.\n\nBu cihazdaki TÜM veri bu yedekle değiştirilecek. Devam edilsin mi?`)) return;
+      await restoreBackup(b);
+      const t = (b.data.settings as { key: string; value: unknown }[]).find((s) => s.key === 'theme');
+      applyTheme((t?.value as Theme) ?? 'system');
+      setMsg({ ok: true, text: `Geri yüklendi: ${summary}.` });
+    } catch (e) {
+      setMsg({ ok: false, text: `${(e as Error).message} Mevcut verine dokunulmadı.` });
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  }
+
   return (
-    <section>
+    <section className="stack">
       <h1>Ayarlar</h1>
-      <p className="empty">Yakında.</p>
+
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>Görünüm</h2>
+        <div className="chips">
+          {([['system', 'Sistem'], ['light', 'Açık'], ['dark', 'Koyu']] as [Theme, string][]).map(([k, v]) => (
+            <button key={k} className={'chip' + (theme === k ? ' on' : '')} aria-pressed={theme === k} onClick={() => setTheme(k)}>{v}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>Yedekleme</h2>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          Verilerin yalnızca bu cihazda, tarayıcının içinde saklanır. Yedek dosyasını iCloud Drive'a kaydedersen
+          başka cihaza taşıyabilir ya da kaybolursa geri yükleyebilirsin.
+        </p>
+        <p className="small">Son yedek: <b>{lastBackup ? formatDate(lastBackup) : 'hiç alınmadı'}</b></p>
+        <div className="row">
+          <button className="btn primary" onClick={() => downloadBackup().catch((e) => setMsg({ ok: false, text: String(e) }))}>Yedek al (JSON)</button>
+          <button className="btn" onClick={() => fileRef.current?.click()}>Yedekten geri yükle</button>
+          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => onFile(e.target.files?.[0])} />
+        </div>
+        {msg && <p className="small" role="status" style={{ color: msg.ok ? 'var(--primary)' : 'var(--danger)' }}>{msg.text}</p>}
+      </div>
+
+      <div className="card small">
+        <h2 style={{ marginTop: 0 }}>Veri</h2>
+        {stats && <p style={{ marginTop: 0 }}>{stats.contents} içerik · {stats.subscriptions} üyelik · {stats.knowledge} bilgi notu</p>}
+        <p className="muted">
+          Kalıcı depolama: {persisted === null ? 'bilinmiyor' : persisted ? 'açık' : 'kapalı'}
+          {persisted === false && <> · <button className="btn ghost small" onClick={async () => setPersisted(await requestPersistence())}>İste</button></>}
+        </p>
+        <p className="muted" style={{ marginBottom: 0 }}>
+          iPhone/iPad: Safari'de paylaş menüsünden “Ana Ekrana Ekle”. Mac: Safari'de Dosya → “Dock'a Ekle”.
+          Ana ekrandaki uygulama ile Safari sekmesinin verileri ayrıdır.
+        </p>
+      </div>
+      <p className="small muted">Cultura {__APP_VERSION__}</p>
     </section>
   );
 }
