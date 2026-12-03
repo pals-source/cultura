@@ -3,7 +3,10 @@ import type {
   BookEdition, Content, Episode, Knowledge, Quote, Setting, Subscription, WatchEvent,
 } from './types';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+export interface Tombstone { key: string; table: string; id: string; at: number }
+export interface LocalSetting { key: string; value: unknown }
 
 export class CulturaDB extends Dexie {
   contents!: EntityTable<Content, 'id'>;
@@ -14,6 +17,10 @@ export class CulturaDB extends Dexie {
   subscriptions!: EntityTable<Subscription, 'id'>;
   knowledge!: EntityTable<Knowledge, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
+  /** Senkron: silinen kayıtların izi */
+  tombstones!: EntityTable<Tombstone, 'key'>;
+  /** Bu cihaza özel ayarlar (senkron anahtarı vb.): yedeğe ve senkrona girmez */
+  local!: EntityTable<LocalSetting, 'key'>;
 
   constructor(name = 'cultura') {
     super(name);
@@ -27,10 +34,66 @@ export class CulturaDB extends Dexie {
       knowledge: 'id, category, updatedAt',
       settings: 'key',
     });
+    this.version(2).stores({ tombstones: 'key, at', local: 'key' });
   }
 }
 
 export const db = new CulturaDB();
+
+/** Cihazlar arası eşitlenen tablolar (ayarlar cihaza özeldir). */
+export const SYNC_TABLES = [
+  'contents', 'editions', 'quotes', 'episodes', 'watchEvents', 'subscriptions', 'knowledge',
+] as const;
+export type SyncTable = (typeof SYNC_TABLES)[number];
+
+/* ---------- Değişiklik izleme ----------
+ * Her kayda `_u` (son değişiklik zamanı, ms) yazılır; silinen kayıtlar için iz (tombstone) tutulur.
+ * Uzak veriyi uygularken izleme kapatılır. */
+let tracking = true;
+const listeners = new Set<() => void>();
+export const onLocalChange = (fn: () => void) => { listeners.add(fn); return () => listeners.delete(fn); };
+const notify = () => { if (tracking) listeners.forEach((f) => f()); };
+
+const PENDING = 'cultura.pendingTombstones';
+function queueTombstone(table: string, id: string) {
+  const t: Tombstone = { key: `${table}:${id}`, table, id, at: Date.now() };
+  // localStorage senkron yazılır; uygulama hemen kapansa bile iz kaybolmaz
+  try {
+    const list = JSON.parse(localStorage.getItem(PENDING) ?? '[]') as Tombstone[];
+    list.push(t);
+    localStorage.setItem(PENDING, JSON.stringify(list));
+  } catch { /* ignore */ }
+  setTimeout(() => { flushTombstones().catch(() => {}); }, 0);
+}
+export async function flushTombstones() {
+  let list: Tombstone[] = [];
+  try { list = JSON.parse(localStorage.getItem(PENDING) ?? '[]'); } catch { return; }
+  if (!list.length) return;
+  await db.tombstones.bulkPut(list);
+  try { localStorage.removeItem(PENDING); } catch { /* ignore */ }
+}
+
+export async function withoutTracking<T>(fn: () => Promise<T>): Promise<T> {
+  tracking = false;
+  try { return await fn(); } finally { tracking = true; }
+}
+
+for (const name of SYNC_TABLES) {
+  const t = db.table(name);
+  t.hook('creating', (_pk, obj) => {
+    if (tracking) { (obj as { _u?: number })._u = Date.now(); notify(); }
+  });
+  t.hook('updating', () => {
+    if (!tracking) return undefined;
+    notify();
+    return { _u: Date.now() };
+  });
+  t.hook('deleting', (pk) => {
+    if (!tracking) return;
+    queueTombstone(name, String(pk));
+    notify();
+  });
+}
 
 export const TABLES = [
   'contents', 'editions', 'quotes', 'episodes', 'watchEvents', 'subscriptions', 'knowledge', 'settings',

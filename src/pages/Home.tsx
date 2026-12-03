@@ -7,10 +7,12 @@ import { db } from '../db/db';
 import { CONTENT_TYPES, type ContentType } from '../db/types';
 import { daysUntil, money, summarize, upcomingRenewal } from '../lib/money';
 import { formatDate } from '../lib/text';
+import { useSyncState } from '../components/SyncCard';
 
 export default function Home() {
   const nav = useNavigate();
   const [adding, setAdding] = useState<ContentType | null>(null);
+  const sync = useSyncState();
   const year = new Date().getFullYear();
   const data = useLiveQuery(async () => {
     const [contents, subs, events, lastBackup, knowledgeCount] = await Promise.all([
@@ -61,7 +63,7 @@ export default function Home() {
         </div>
       </div>
 
-      {!empty && (backupAge === null || backupAge > 14) && (
+      {!empty && sync.status === 'off' && (backupAge === null || backupAge > 14) && (
         <div className="card" style={{ borderColor: 'var(--accent)' }}>
           <div className="spread">
             <span className="small">{backupAge === null ? 'Henüz yedek almadın.' : `Son yedek ${backupAge} gün önce.`} Tarayıcı verisi silinirse arşiv kaybolabilir.</span>

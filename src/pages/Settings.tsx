@@ -4,6 +4,7 @@ import { db, requestPersistence } from '../db/db';
 import { counts, downloadBackup, parseBackup, restoreBackup } from '../lib/backup';
 import { formatDate } from '../lib/text';
 import { applyTheme, type Theme } from '../lib/theme';
+import SyncCard from '../components/SyncCard';
 
 const LABELS: Record<string, string> = {
   contents: 'içerik', editions: 'kitap kopyası', quotes: 'alıntı', episodes: 'bölüm',
@@ -59,10 +60,12 @@ export default function Settings() {
         </div>
       </div>
 
+      <SyncCard />
+
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Yedekleme</h2>
         <p className="small muted" style={{ marginTop: 0 }}>
-          Verilerin yalnızca bu cihazda, tarayıcının içinde saklanır. Yedek dosyasını iCloud Drive'a kaydedersen
+          Verilerin bu cihazda, tarayıcının içinde saklanır (senkron açıksa GitHub'daki özel repona da). Yedek dosyasını iCloud Drive'a kaydedersen
           başka cihaza taşıyabilir ya da kaybolursa geri yükleyebilirsin.
         </p>
         <p className="small">Son yedek: <b>{lastBackup ? formatDate(lastBackup) : 'hiç alınmadı'}</b></p>

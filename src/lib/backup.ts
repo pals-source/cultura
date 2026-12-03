@@ -1,4 +1,4 @@
-import { db, SCHEMA_VERSION, TABLES, type TableName } from '../db/db';
+import { db, SCHEMA_VERSION, TABLES, withoutTracking, type TableName } from '../db/db';
 
 export const BACKUP_APP = 'cultura';
 
@@ -59,14 +59,17 @@ export function parseBackup(text: string): Backup {
 
 /** Tüm veriyi yedekle değiştirir. Tek işlem: hata olursa mevcut veri korunur. */
 export async function restoreBackup(b: Backup) {
-  const tables = TABLES.map((t) => db.table(t));
-  await db.transaction('rw', tables, async () => {
+  const tables = [...TABLES.map((t) => db.table(t)), db.tombstones];
+  const stamp = Date.now();
+  // Geri yüklenen veri bu cihazın en güncel hâli sayılır (senkronda diğer cihazlara yayılır)
+  await withoutTracking(() => db.transaction('rw', tables, async () => {
+    await db.tombstones.clear();
     for (const t of TABLES) {
       await db.table(t).clear();
-      const rows = (b.data[t] ?? []) as object[];
+      const rows = ((b.data[t] ?? []) as object[]).map((r) => (t === 'settings' ? r : { ...r, _u: stamp }));
       if (rows.length) await db.table(t).bulkAdd(rows);
     }
-  });
+  }));
 }
 
 export function counts(b: Backup) {

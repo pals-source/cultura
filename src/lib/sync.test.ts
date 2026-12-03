@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { db, flushTombstones, withoutTracking } from '../db/db';
+import { createContent, updateContent } from '../db/content';
+import { merge, readLocal, writeLocal, type Payload } from './sync';
+import { exportBackup, restoreBackup } from './backup';
+
+// localStorage yok (node) → basit bir sahte
+const mem = new Map<string, string>();
+(globalThis as any).localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => mem.set(k, v), removeItem: (k: string) => mem.delete(k),
+};
+
+beforeEach(async () => { await withoutTracking(() => Promise.all(db.tables.map((t) => t.clear()))); mem.clear(); });
+const tick = () => new Promise((r) => setTimeout(r, 5));
+
+describe('senkron birleştirme', () => {
+  it('kayıt bazında son değişiklik kazanır, iki cihazın yeni kayıtları birleşir', async () => {
+    const id = await createContent({ type: 'book', title: 'Eski', status: 'planned', progress: 0 });
+    const a = await readLocal();
+    // B cihazı: aynı kaydı daha sonra düzenlemiş + yeni kayıt eklemiş
+    const remote: Payload = JSON.parse(JSON.stringify(a));
+    remote.data.contents[0] = { ...remote.data.contents[0], title: 'Yeni', _u: Date.now() + 1000 };
+    remote.data.contents.push({ id: 'b1', type: 'film', title: 'Uzak film', status: 'planned', progress: 0, _u: 5 } as any);
+    const m = merge(a, remote);
+    await writeLocal(a, m);
+    expect((await db.contents.get(id))?.title).toBe('Yeni');
+    expect(await db.contents.count()).toBe(2);
+  });
+
+  it('silme diğer cihaza yayılır, sonradan düzenlenen kayıt silmeyi yener', async () => {
+    const id = await createContent({ type: 'book', title: 'X', status: 'planned', progress: 0 });
+    const id2 = await createContent({ type: 'book', title: 'Y', status: 'planned', progress: 0 });
+    const remoteBefore = await readLocal(); // diğer cihaz bu hâli görmüş
+    await tick();
+    await db.contents.delete(id);
+    await flushTombstones();
+    expect(await db.tombstones.count()).toBe(1);
+    const local = await readLocal();
+    // diğer cihaz, id2'yi silmiş ama biz id2'yi daha sonra düzenlemişiz
+    remoteBefore.tombstones.push({ key: `contents:${id2}`, table: 'contents', id: id2, at: Date.now() - 1 });
+    await tick();
+    await updateContent(id2, { title: 'Y2' });
+    const local2 = await readLocal();
+    const m = merge(local2, remoteBefore);
+    expect(m.data.contents.map((c) => c.id)).toEqual([id2]);
+    await writeLocal(local2, m);
+    expect(await db.contents.get(id)).toBeUndefined();
+    expect((await db.contents.get(id2))?.title).toBe('Y2');
+    expect(local.tombstones.length).toBe(1);
+  });
+
+  it('uzak veriyi uygulamak yeni iz/değişiklik üretmez', async () => {
+    const T0 = Date.now() - 1000;
+    const a = await readLocal();
+    const remote: Payload = { ...a, data: { ...a.data, contents: [{ id: 'r', type: 'book', title: 'R', status: 'planned', progress: 0, _u: T0 } as any] } };
+    await writeLocal(a, merge(a, remote));
+    expect(((await db.contents.get('r')) as any)?._u).toBe(T0);
+    await writeLocal(await readLocal(), merge(await readLocal(), { ...remote, data: { ...remote.data, contents: [] }, tombstones: [{ key: 'contents:r', table: 'contents', id: 'r', at: T0 + 1 }] }));
+    await flushTombstones();
+    expect(await db.contents.count()).toBe(0);
+    expect((await db.tombstones.toArray()).map((t) => t.at)).toEqual([T0 + 1]);
+  });
+
+  it('yedekten geri yükleme sonrası veriler korunur ve iz bırakmaz', async () => {
+    await createContent({ type: 'book', title: 'K', status: 'planned', progress: 0 });
+    const b = await exportBackup();
+    await restoreBackup(b);
+    await flushTombstones();
+    expect(await db.contents.count()).toBe(1);
+    expect(await db.tombstones.count()).toBe(0);
+  });
+});
