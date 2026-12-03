@@ -1,8 +1,98 @@
-export default function ArchivePage() {
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useMemo, useState } from 'react';
+import { Link, Route, Routes, useNavigate } from 'react-router-dom';
+import ContentForm from '../components/ContentForm';
+import { Chips, Progress } from '../components/ui';
+import { db } from '../db/db';
+import { BOOK_FORMATS, CONTENT_TYPES, STATUSES, type BookFormat, type ContentType, type Status } from '../db/types';
+import { matches } from '../lib/text';
+import ContentDetail from './ContentDetail';
+
+export default function Archive() {
+  return (
+    <Routes>
+      <Route index element={<ArchiveList />} />
+      <Route path=":id" element={<ContentDetail />} />
+    </Routes>
+  );
+}
+
+function readPref<T>(k: string, d: T): T {
+  try { return (JSON.parse(sessionStorage.getItem(k) ?? 'null') as T) ?? d; } catch { return d; }
+}
+function writePref(k: string, v: unknown) {
+  try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ }
+}
+
+function ArchiveList() {
+  const nav = useNavigate();
+  const [q, setQ] = useState(() => readPref('a.q', ''));
+  const [type, setType] = useState<ContentType | ''>(() => readPref('a.type', ''));
+  const [status, setStatus] = useState<Status | ''>(() => readPref('a.status', ''));
+  const [format, setFormat] = useState<BookFormat | ''>(() => readPref('a.format', ''));
+  const [adding, setAdding] = useState(false);
+
+  const contents = useLiveQuery(() => db.contents.orderBy('updatedAt').reverse().toArray(), []);
+  const editions = useLiveQuery(() => db.editions.toArray(), []);
+
+  const formatsBy = useMemo(() => {
+    const m = new Map<string, Set<BookFormat>>();
+    for (const e of editions ?? []) {
+      if (!m.has(e.contentId)) m.set(e.contentId, new Set());
+      m.get(e.contentId)!.add(e.format);
+    }
+    return m;
+  }, [editions]);
+
+  const items = (contents ?? []).filter(
+    (c) =>
+      (!type || c.type === type) &&
+      (!status || c.status === status) &&
+      (!format || (c.type === 'book' && formatsBy.get(c.id)?.has(format))) &&
+      matches(q, c.title, c.creator, c.genre, c.platform, c.cast, c.notes),
+  );
+
+  const upd = <T,>(k: string, fn: (v: T) => void) => (v: T) => { writePref(k, v); fn(v); };
+
   return (
     <section>
       <h1>Arşiv</h1>
-      <p className="empty">Yakında.</p>
+      <input className="search" type="search" placeholder="Başlık, yazar, yönetmen, not ara…" value={q}
+        onChange={(e) => upd('a.q', setQ)(e.target.value)} aria-label="Ara" />
+      <Chips value={type} options={CONTENT_TYPES} onChange={upd('a.type', (v: ContentType | '') => { setType(v); if (v !== 'book') setFormat(''); })} all="Tümü" />
+      <Chips value={status} options={STATUSES} onChange={upd('a.status', setStatus)} all="Her durum" />
+      {type === 'book' && <Chips value={format} options={BOOK_FORMATS} onChange={upd('a.format', setFormat)} all="Her format" />}
+
+      {contents === undefined ? null : contents.length === 0 ? (
+        <div className="card empty">
+          Arşivin boş. Sağ alttaki <b>+</b> ile ilk kitabını, filmini ya da diziyi ekle.
+        </div>
+      ) : items.length === 0 ? (
+        <p className="empty">Bu filtreyle eşleşen içerik yok.</p>
+      ) : (
+        <div className="list">
+          <p className="muted small" style={{ margin: 0 }}>{items.length} içerik</p>
+          {items.map((c) => (
+            <Link key={c.id} to={c.id} className="card item">
+              <div className="spread">
+                <span className="item-title">{c.title}</span>
+                {c.rating ? <span className="badge gold">★ {c.rating}</span> : null}
+              </div>
+              <div className="row small muted" style={{ marginTop: 4 }}>
+                <span className="badge">{CONTENT_TYPES[c.type]}</span>
+                <span className="badge">{STATUSES[c.status]}</span>
+                {c.creator && <span>{c.creator}</span>}
+                {c.year && <span>· {c.year}</span>}
+              </div>
+              {c.status === 'in_progress' && <Progress value={c.progress} />}
+            </Link>
+          ))}
+        </div>
+      )}
+      <button className="fab" aria-label="Yeni içerik ekle" onClick={() => setAdding(true)}>+</button>
+      {adding && (
+        <ContentForm defaultType={type || undefined} onClose={() => setAdding(false)} onSaved={(id) => nav(id)} />
+      )}
     </section>
   );
 }
