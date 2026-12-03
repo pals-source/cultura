@@ -90,7 +90,7 @@ async function gh(cfg: SyncConfig, path: string, init: RequestInit = {}, accept 
   });
   if (!res.ok && res.status !== 404) {
     const msg =
-      res.status === 401 ? 'Anahtar geçersiz ya da süresi dolmuş.' :
+      res.status === 401 ? 'GitHub anahtarı tanımadı (geçersiz, silinmiş ya da süresi dolmuş). Anahtarı GitHub\'dan yeniden kopyala ya da yeni bir anahtar oluştur.' :
       res.status === 403 ? 'Anahtarın bu repoya yazma izni yok (Contents: Read and write gerekli).' :
       res.status === 409 || res.status === 422 ? 'Çakışma' :
       `GitHub hatası (${res.status}).`;
@@ -203,7 +203,11 @@ export async function startSync() {
 
 /** Ayarlar'dan ilk bağlanırken kullanılır: önce bağlantıyı dener. */
 export async function connect(cfg: SyncConfig) {
-  const clean = { token: cfg.token.trim(), repo: cfg.repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '') };
+  // Kopyalarken gelen boşluk, satır sonu ve görünmez karakterleri temizle
+  const token = cfg.token.replace(/[\s\u200B-\u200D\uFEFF\u00A0]/g, '').replace(/^(Bearer|token)/i, '');
+  if (!/^(github_pat_|ghp_)[A-Za-z0-9_]+$/.test(token))
+    throw new Error(`Anahtar “github_pat_” ile başlamalı ve yalnızca harf, rakam ve “_” içermeli (girilen: ${token.slice(0, 11)}…, ${token.length} karakter). Anahtarı GitHub'dan yeniden kopyala.`);
+  const clean = { token, repo: cfg.repo.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '') };
   if (!/^[\w.-]+\/[\w.-]+$/.test(clean.repo)) throw new Error('Repo “kullanıcı/repo-adı” biçiminde olmalı.');
   const res = await gh(clean, '');
   if (res.status === 404) throw new Error(`“${clean.repo}” bulunamadı ya da anahtar bu repoya erişemiyor.`);
