@@ -15,11 +15,11 @@ const CREATOR_LABEL: Record<ContentType, string> = {
 const VIDEO: ContentType[] = ['film', 'series', 'documentary'];
 
 export default function ContentForm({
-  initial, defaultType, onClose, onSaved,
-}: { initial?: Content; defaultType?: ContentType; onClose: () => void; onSaved?: (id: string) => void }) {
+  initial, defaultType, initialTitle, onClose, onSaved,
+}: { initial?: Content; defaultType?: ContentType; initialTitle?: string; onClose: () => void; onSaved?: (id: string) => void }) {
   const [f, setF] = useState(() => ({
     type: initial?.type ?? defaultType ?? 'book',
-    title: initial?.title ?? '',
+    title: initial?.title ?? initialTitle ?? '',
     creator: initial?.creator ?? '',
     year: initial?.year?.toString() ?? '',
     genre: initial?.genre ?? '',
@@ -111,8 +111,13 @@ export default function ContentForm({
   return (
     <Sheet title={initial ? 'Düzenle' : 'Yeni içerik'} onClose={onClose}>
       <form className="form" onSubmit={submit}>
-        {t === 'book' && <BookLookup onPick={pickBook} />}
-        {VIDEO.includes(t) && <MediaLookup kind={t === 'film' ? 'movie' : t === 'series' ? 'tv' : undefined} onPick={pickMedia} onManual={(title) => setF((p) => ({ ...p, title }))} />}
+        {initial && (t === 'book' || VIDEO.includes(t)) && (
+          <details className="field wide">
+            <summary className="small">Bilgileri internetten doldur</summary>
+            {t === 'book' && <BookLookup onPick={pickBook} />}
+            {VIDEO.includes(t) && <MediaLookup kind={t === 'film' ? 'movie' : t === 'series' ? 'tv' : undefined} onPick={pickMedia} onManual={(title) => setF((p) => ({ ...p, title }))} />}
+          </details>
+        )}
         {media && (
           <p className="field wide small" style={{ margin: 0 }}>
             {media.seasons.length > 0 && t === 'series' && `${media.seasons.length} sezon, ${media.seasons.reduce((a, s) => a + s.episodes, 0)} bölüm eklenecek. `}
@@ -142,7 +147,7 @@ export default function ContentForm({
           </select>
         </Field>
         <Field label="Başlık" wide>
-          <input value={f.title} onChange={set('title')} required autoFocus={t !== 'book' && !VIDEO.includes(t)} placeholder="Örn. Kürk Mantolu Madonna" />
+          <input value={f.title} onChange={set('title')} required autoFocus={!initial && !initialTitle} placeholder="Örn. Kürk Mantolu Madonna" />
         </Field>
         <Field label={CREATOR_LABEL[t]}><input value={f.creator} onChange={set('creator')} /></Field>
         <Field label="Yıl"><input inputMode="numeric" value={f.year} onChange={set('year')} /></Field>

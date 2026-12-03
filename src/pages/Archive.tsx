@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { Link, Route, Routes, useNavigate } from 'react-router-dom';
-import ContentForm from '../components/ContentForm';
+import AddSearch from '../components/AddSearch';
 import { Chips, Progress } from '../components/ui';
 import { db } from '../db/db';
 import { BOOK_FORMATS, CONTENT_TYPES, STATUSES, type BookFormat, type ContentType, type Status } from '../db/types';
@@ -93,9 +93,7 @@ function ArchiveList() {
         </div>
       )}
       <button className="fab" aria-label="Yeni içerik ekle" onClick={() => setAdding(true)}>+</button>
-      {adding && (
-        <ContentForm defaultType={type || undefined} onClose={() => setAdding(false)} onSaved={(id) => nav(id)} />
-      )}
+      {adding && <AddSearch initialType={type || undefined} onClose={() => setAdding(false)} />}
     </section>
   );
 }

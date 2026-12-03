@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import ContentForm from '../components/ContentForm';
+import AddSearch from '../components/AddSearch';
 import { Progress } from '../components/ui';
 import { db } from '../db/db';
 import { CONTENT_TYPES, type ContentType } from '../db/types';
@@ -12,7 +12,7 @@ import { useDueCount } from '../components/Review';
 
 export default function Home() {
   const nav = useNavigate();
-  const [adding, setAdding] = useState<ContentType | null>(null);
+  const [adding, setAdding] = useState<ContentType | 'all' | null>(null);
   const sync = useSyncState();
   const dueCards = useDueCount();
   const year = new Date().getFullYear();
@@ -56,14 +56,9 @@ export default function Home() {
         </div>
       )}
 
-      <div>
-        <h2 style={{ marginTop: 0 }}>Hızlı ekle</h2>
-        <div className="row">
-          {(['book', 'film', 'series', 'documentary', 'article', 'podcast'] as ContentType[]).map((t) => (
-            <button key={t} className="btn" onClick={() => setAdding(t)}>+ {CONTENT_TYPES[t]}</button>
-          ))}
-        </div>
-      </div>
+      <button className="add-bar home-search" onClick={() => setAdding('all')}>
+        <span aria-hidden>⌕</span><span className="muted">Kitap, film ya da dizi ekle…</span>
+      </button>
 
       {!empty && sync.status === 'off' && (backupAge === null || backupAge > 14) && (
         <div className="card" style={{ borderColor: 'var(--accent)' }}>
@@ -124,7 +119,7 @@ export default function Home() {
         </p>
       </div>
 
-      {adding && <ContentForm defaultType={adding} onClose={() => setAdding(null)} onSaved={(id) => nav(`/arsiv/${id}`)} />}
+      {adding && <AddSearch initialType={adding === 'all' ? undefined : adding} onClose={() => setAdding(null)} />}
     </section>
   );
 }

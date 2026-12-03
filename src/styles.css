@@ -180,3 +180,18 @@ details summary { cursor: pointer; }
 .tabs { display: flex; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 12px; margin-bottom: 12px; }
 .tabs button { flex: 1; border: 0; background: transparent; color: var(--muted); font: inherit; padding: 8px; border-radius: 9px; cursor: pointer; }
 .tabs button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
+.sheet.add { width: min(640px, 100vw); height: min(760px, 100dvh); }
+.add-head {
+  position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; align-items: center; background: var(--bg);
+  padding: calc(10px + env(safe-area-inset-top)) 12px 10px; border-bottom: 1px solid var(--border);
+}
+.add-bar { flex: 1; display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0 12px; }
+.add-bar:focus-within { border-color: var(--accent); }
+.add-bar input { border: 0; padding: 10px 0; background: transparent; outline: none; }
+.add-bar input:focus-visible { outline: none; }
+.add-body { padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); }
+.add-section { display: grid; gap: 6px; margin: 8px 0 12px; }
+.add-plus { font-size: 1.4rem; color: var(--primary); align-self: center; padding: 0 6px; }
+.spin { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin .7s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.home-search { width: 100%; font: inherit; color: var(--text); padding: 12px 14px; cursor: text; text-align: left; min-height: 48px; }
