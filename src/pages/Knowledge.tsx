@@ -4,6 +4,7 @@ import { confirmDelete, Field, Sheet } from '../components/ui';
 import { db, newId, now } from '../db/db';
 import { KNOWLEDGE_CATEGORIES, type Knowledge } from '../db/types';
 import { formatDate, matches } from '../lib/text';
+import ReviewSession, { isCard, useDueCount } from '../components/Review';
 
 const splitList = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
 
@@ -14,6 +15,8 @@ export default function KnowledgePage() {
   const [cat, setCat] = useState('');
   const [editing, setEditing] = useState<Knowledge | 'new' | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [tab, setTab] = useState<'notes' | 'cards'>(() => (location.hash.includes('kartlar') ? 'cards' : 'notes'));
+  const due = useDueCount();
   if (!items) return null;
 
   const usedCats = KNOWLEDGE_CATEGORIES.filter((c) => items.some((k) => k.category === c));
@@ -24,6 +27,13 @@ export default function KnowledgePage() {
   return (
     <section>
       <h1>Bilgi</h1>
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'notes'} className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}>Notlar</button>
+        <button role="tab" aria-selected={tab === 'cards'} className={tab === 'cards' ? 'on' : ''} onClick={() => setTab('cards')}>
+          Kartlar{due ? ` (${due})` : ''}
+        </button>
+      </div>
+      {tab === 'cards' ? <ReviewSession /> : <>
       <input className="search" type="search" placeholder="Bilgi notlarında ara…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Bilgi ara" />
       {usedCats.length > 0 && (
         <div className="chips">
@@ -47,6 +57,7 @@ export default function KnowledgePage() {
                   <span className="item-title">{k.title}</span>
                   <span className="row small muted" style={{ marginTop: 4 }}>
                     <span className="badge">{k.category}</span>
+                    {isCard(k) && <span className="badge gold">Kart</span>}
                     {k.tags.map((t) => <span key={t}>#{t}</span>)}
                   </span>
                 </span>
@@ -76,6 +87,7 @@ export default function KnowledgePage() {
           ))}
         </div>
       )}
+      </>}
       <button className="fab" aria-label="Yeni bilgi" onClick={() => setEditing('new')}>+</button>
       {editing && <KnowledgeForm initial={editing === 'new' ? undefined : editing} defaultCat={cat} onClose={() => setEditing(null)} />}
     </section>
@@ -121,7 +133,7 @@ function KnowledgeForm({ initial, defaultCat, onClose }: { initial?: Knowledge; 
         <Field label="Kategori" wide>
           <select value={f.category} onChange={set('category')}>{KNOWLEDGE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
         </Field>
-        <Field label="Soru (isteğe bağlı)" wide><input value={f.question} onChange={set('question')} /></Field>
+        <Field label="Soru (doldurursan bilgi kartı olur)" wide><input value={f.question} onChange={set('question')} /></Field>
         <Field label="Cevap / not" wide><textarea value={f.answer} onChange={set('answer')} /></Field>
         <Field label="Kaynaklar (her satıra bir)" wide><textarea style={{ minHeight: 60 }} value={f.sources} onChange={set('sources')} /></Field>
         <Field label="Etiketler (virgülle)" wide><input value={f.tags} onChange={set('tags')} placeholder="osmanlı, 16. yüzyıl" /></Field>

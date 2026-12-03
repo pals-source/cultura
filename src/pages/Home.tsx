@@ -8,11 +8,13 @@ import { CONTENT_TYPES, type ContentType } from '../db/types';
 import { daysUntil, money, summarize, upcomingRenewal } from '../lib/money';
 import { formatDate } from '../lib/text';
 import { useSyncState } from '../components/SyncCard';
+import { useDueCount } from '../components/Review';
 
 export default function Home() {
   const nav = useNavigate();
   const [adding, setAdding] = useState<ContentType | null>(null);
   const sync = useSyncState();
+  const dueCards = useDueCount();
   const year = new Date().getFullYear();
   const data = useLiveQuery(async () => {
     const [contents, subs, events, lastBackup, knowledgeCount] = await Promise.all([
@@ -70,6 +72,12 @@ export default function Home() {
             <Link className="btn" to="/ayarlar">Yedekle</Link>
           </div>
         </div>
+      )}
+
+      {dueCards > 0 && (
+        <Link to="/bilgi?kartlar" className="card item spread">
+          <span><b>{dueCards} bilgi kartı</b> bugün tekrar bekliyor</span><span className="btn primary">Başla</span>
+        </Link>
       )}
 
       <div>

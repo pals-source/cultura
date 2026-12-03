@@ -25,6 +25,8 @@ const REQUIRED: Partial<Record<TableName, string[]>> = {
   watchEvents: ['id', 'contentId', 'episodeId', 'date'],
   subscriptions: ['id', 'name', 'cadence', 'status'],
   knowledge: ['id', 'title', 'category'],
+  answers: ['id', 'contentId', 'question'],
+  reviews: ['id', 'due'],
   settings: ['key'],
 };
 

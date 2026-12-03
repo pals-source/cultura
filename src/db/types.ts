@@ -125,3 +125,27 @@ export interface Setting {
   key: string;
   value: unknown;
 }
+
+/** Bir içerik hakkında sorulan soru ve kaydedilen cevap (AI ya da başka kaynak). */
+export interface Answer {
+  id: string;
+  contentId: string;
+  question: string;
+  answer: string;
+  /** Soru sorulduğunda geçerli spoiler sınırı, ör. "S01B05" ya da "%40" */
+  spoilerBoundary?: string;
+  source?: string; // ChatGPT, Claude, Diğer
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Bilgi kartı tekrar durumu (id = knowledge id). */
+export interface Review {
+  id: string;
+  due: string; // YYYY-MM-DD
+  interval: number; // gün
+  ease: number;
+  reps: number;
+  lapses: number;
+  lastReviewed?: string;
+}
