@@ -59,7 +59,7 @@ const yearOf = (d?: string) => (d && /^\d{4}/.test(d) ? Number(d.slice(0, 4)) : 
 interface SearchRes { results: { id: number; media_type?: string; title?: string; name?: string; original_title?: string; original_name?: string; release_date?: string; first_air_date?: string; poster_path?: string | null; overview?: string }[] }
 
 export function mapSearch(j: SearchRes, kind?: 'movie' | 'tv'): MediaHit[] {
-  return j.results.flatMap((r) => {
+  return (j.results ?? []).flatMap((r) => {
     const k = (kind ?? r.media_type) as 'movie' | 'tv';
     if (k !== 'movie' && k !== 'tv') return [];
     const title = r.title ?? r.name ?? '';
@@ -75,7 +75,10 @@ export function mapSearch(j: SearchRes, kind?: 'movie' | 'tv'): MediaHit[] {
 }
 
 export async function searchMedia(query: string, kind?: 'movie' | 'tv'): Promise<MediaHit[]> {
-  const j = await tmdb<SearchRes>(kind ? `search/${kind}` : 'search/multi', { query, include_adult: 'false' });
+  const query2 = query.trim();
+  let j = await tmdb<SearchRes>(kind ? `search/${kind}` : 'search/multi', { query: query2, include_adult: 'false' });
+  // Türkçe karşılığı olmayan yapımlar için dil filtresi olmadan tekrar dene
+  if (!j.results?.length) j = await tmdb<SearchRes>(kind ? `search/${kind}` : 'search/multi', { query: query2, include_adult: 'false', language: 'en-US' });
   return mapSearch(j, kind).slice(0, 12);
 }
 

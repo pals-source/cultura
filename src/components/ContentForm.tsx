@@ -112,7 +112,7 @@ export default function ContentForm({
     <Sheet title={initial ? 'Düzenle' : 'Yeni içerik'} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         {t === 'book' && <BookLookup onPick={pickBook} />}
-        {VIDEO.includes(t) && <MediaLookup kind={t === 'film' ? 'movie' : t === 'series' ? 'tv' : undefined} onPick={pickMedia} />}
+        {VIDEO.includes(t) && <MediaLookup kind={t === 'film' ? 'movie' : t === 'series' ? 'tv' : undefined} onPick={pickMedia} onManual={(title) => setF((p) => ({ ...p, title }))} />}
         {media && (
           <p className="field wide small" style={{ margin: 0 }}>
             {media.seasons.length > 0 && t === 'series' && `${media.seasons.length} sezon, ${media.seasons.reduce((a, s) => a + s.episodes, 0)} bölüm eklenecek. `}
