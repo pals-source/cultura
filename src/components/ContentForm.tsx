@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { createContent, saveEdition, updateContent } from '../db/content';
+import { addSeason, createContent, saveEdition, updateContent } from '../db/content';
+import type { MediaDetails } from '../lib/tmdb';
+import { today } from '../lib/text';
+import MediaLookup from './MediaLookup';
 import { db } from '../db/db';
 import type { BookHit } from '../lib/books';
 import BookLookup from './BookLookup';
@@ -32,6 +35,25 @@ export default function ContentForm({
     notes: initial?.notes ?? '',
     coverUrl: initial?.coverUrl ?? '',
   }));
+  const [media, setMedia] = useState<MediaDetails | null>(null);
+
+  function pickMedia(d: MediaDetails) {
+    setF((p) => ({
+      ...p,
+      type: d.seasons.length && p.type !== 'documentary' ? 'series' : d.isDocumentary ? 'documentary' : p.type,
+      title: d.title,
+      creator: d.creator ?? p.creator,
+      year: d.year?.toString() ?? p.year,
+      genre: d.genre ?? p.genre,
+      cast: d.cast ?? p.cast,
+      duration: d.duration?.toString() ?? p.duration,
+      platform: d.providers.slice(0, 2).join(', ') || p.platform,
+      coverUrl: d.poster ?? p.coverUrl,
+      notes: p.notes || (d.originalTitle ? `Orijinal adı: ${d.originalTitle}` : ''),
+    }));
+    setMedia(d);
+  }
+
   const [book, setBook] = useState<{ isbn?: string; pages?: number; format: BookFormat } | null>(null);
 
   function pickBook(h: BookHit) {
@@ -68,10 +90,15 @@ export default function ContentForm({
       url: f.url.trim() || undefined,
       notes: f.notes.trim() || undefined,
       coverUrl: f.coverUrl.trim() || undefined,
+      ...(media ? { externalIds: { ...initial?.externalIds, tmdb: media.tmdbId }, platformCheckedAt: today() } : {}),
     };
     let id = initial?.id;
     if (id) await updateContent(id, data);
     else id = await createContent(data);
+    if (media && media.seasons.length && t === 'series') {
+      const have = await db.episodes.where('contentId').equals(id).count();
+      if (!have) for (const s of media.seasons) await addSeason(id, s.season, s.episodes);
+    }
     if (t === 'book' && book && (book.isbn || book.pages)) {
       const existing = await db.editions.where('contentId').equals(id).toArray();
       if (!existing.some((e) => e.format === book.format || (book.isbn && e.isbn === book.isbn)))
@@ -85,6 +112,13 @@ export default function ContentForm({
     <Sheet title={initial ? 'Düzenle' : 'Yeni içerik'} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         {t === 'book' && <BookLookup onPick={pickBook} />}
+        {VIDEO.includes(t) && <MediaLookup kind={t === 'film' ? 'movie' : t === 'series' ? 'tv' : undefined} onPick={pickMedia} />}
+        {media && (
+          <p className="field wide small" style={{ margin: 0 }}>
+            {media.seasons.length > 0 && t === 'series' && `${media.seasons.length} sezon, ${media.seasons.reduce((a, s) => a + s.episodes, 0)} bölüm eklenecek. `}
+            {media.providers.length ? `Türkiye'de: ${media.providers.join(', ')}.` : 'Türkiye için yayın platformu bilgisi yok.'}
+          </p>
+        )}
         {t === 'book' && book && (
           <div className="field wide row small" style={{ alignItems: 'center' }}>
             {f.coverUrl && <img className="thumb" src={f.coverUrl} alt="" />}
@@ -108,7 +142,7 @@ export default function ContentForm({
           </select>
         </Field>
         <Field label="Başlık" wide>
-          <input value={f.title} onChange={set('title')} required autoFocus={t !== 'book'} placeholder="Örn. Kürk Mantolu Madonna" />
+          <input value={f.title} onChange={set('title')} required autoFocus={t !== 'book' && !VIDEO.includes(t)} placeholder="Örn. Kürk Mantolu Madonna" />
         </Field>
         <Field label={CREATOR_LABEL[t]}><input value={f.creator} onChange={set('creator')} /></Field>
         <Field label="Yıl"><input inputMode="numeric" value={f.year} onChange={set('year')} /></Field>

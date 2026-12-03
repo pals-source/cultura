@@ -5,6 +5,7 @@ import { counts, downloadBackup, parseBackup, restoreBackup } from '../lib/backu
 import { formatDate } from '../lib/text';
 import { applyTheme, type Theme } from '../lib/theme';
 import SyncCard from '../components/SyncCard';
+import TmdbCard from '../components/TmdbCard';
 
 const LABELS: Record<string, string> = {
   contents: 'içerik', editions: 'kitap kopyası', quotes: 'alıntı', episodes: 'bölüm',
@@ -61,6 +62,8 @@ export default function Settings() {
       </div>
 
       <SyncCard />
+
+      <TmdbCard />
 
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Yedekleme</h2>

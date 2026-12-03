@@ -53,7 +53,7 @@ export default function ContentDetail() {
       <div className="card">
         <dl className="meta">
           {c.genre && <><dt>Tür</dt><dd>{c.genre}</dd></>}
-          {c.platform && <><dt>Platform</dt><dd>{c.platform}</dd></>}
+          {c.platform && <><dt>Platform</dt><dd>{c.platform}{c.platformCheckedAt && <span className="muted small"> · {formatDate(c.platformCheckedAt)} itibarıyla</span>}</dd></>}
           {c.cast && <><dt>Oyuncular</dt><dd>{c.cast}</dd></>}
           {c.duration && <><dt>Süre</dt><dd>{c.duration} dk</dd></>}
           {c.startDate && <><dt>Başlangıç</dt><dd>{formatDate(c.startDate)}</dd></>}
@@ -241,7 +241,7 @@ function SeriesSection({ c }: { c: Content }) {
         </div>
       ))}
       {eps.length > 0 && (
-        <label className="row small" style={{ marginBottom: 12 }}>
+        <label className="row small" style={{ marginBottom: 12, flexWrap: "nowrap", alignItems: "flex-start" }}>
           <input type="checkbox" checked={rewatch} onChange={(e) => setRewatch(e.target.checked)} style={{ width: 20, minHeight: 20 }} />
           Tekrar izleme modu (dokunduğun bölüme yeni izleme kaydı ekler)
         </label>

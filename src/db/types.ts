@@ -32,6 +32,9 @@ export interface Content {
   notes?: string;
   url?: string;
   coverUrl?: string;
+  externalIds?: { tmdb?: string; isbn?: string };
+  /** Platform bilgisinin kontrol edildiği tarih (YYYY-MM-DD) ve kaynağı */
+  platformCheckedAt?: string;
   duration?: number; // dakika
   startDate?: string; // YYYY-MM-DD
   endDate?: string;
