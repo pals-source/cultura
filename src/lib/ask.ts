@@ -40,7 +40,7 @@ export function buildPrompt(c: Content, question: string, boundary: string | und
     `Başlık: ${c.title}`,
     c.creator && `${c.type === 'book' || c.type === 'article' ? 'Yazar' : c.type === 'podcast' ? 'Sunucu' : 'Yapımcı/Yönetmen'}: ${c.creator}`,
     c.year && `Yıl: ${c.year}`,
-    c.notes?.startsWith('Orijinal adı:') ? c.notes.split('\n')[0] : undefined,
+    c.originalTitle && `Özgün adı: ${c.originalTitle}`,
   ].filter(Boolean).join('\n');
   return [
     'Aşağıdaki içerik hakkında bir sorum var.',

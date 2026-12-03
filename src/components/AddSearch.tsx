@@ -9,11 +9,12 @@ import { matches } from '../lib/text';
 import { getMediaDetails, getTmdbKey, searchMedia, type MediaHit } from '../lib/tmdb';
 import ContentForm from './ContentForm';
 import Scanner from './Scanner';
+import Title from './Title';
 
 type Filter = '' | 'book' | 'film' | 'series';
 const FILTERS: Record<Exclude<Filter, ''>, string> = { book: 'Kitap', film: 'Film', series: 'Dizi' };
 
-interface Result { key: string; type: ContentType; title: string; sub: string; img?: string; book?: BookHit; media?: MediaHit }
+interface Result { key: string; type: ContentType; title: string; local?: string; sub: string; img?: string; book?: BookHit; media?: MediaHit }
 
 /** Tam ekran ekleme: arama çubuğu doğrudan açılır, yazdıkça kitap + film + dizi sonuçları gelir. */
 export default function AddSearch({ initialType, onClose }: { initialType?: ContentType; onClose: () => void }) {
@@ -52,8 +53,9 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
       if (b.status === 'rejected') errs.push(`Kitap araması: ${(b.reason as Error).message}`);
       if (m.status === 'rejected') errs.push(`Film/dizi araması: ${(m.reason as Error).message}`);
       const media: Result[] = (m.status === 'fulfilled' ? m.value : []).map((h) => ({
-        key: `m${h.kind}${h.tmdbId}`, type: h.kind === 'tv' ? 'series' : 'film', title: h.title,
-        sub: [h.kind === 'tv' ? 'Dizi' : 'Film', h.year, h.originalTitle].filter(Boolean).join(' · '), img: h.poster, media: h,
+        key: `m${h.kind}${h.tmdbId}`, type: h.kind === 'tv' ? 'series' : 'film', title: h.originalTitle ?? h.title,
+        local: h.originalTitle ? h.title : undefined,
+        sub: [h.kind === 'tv' ? 'Dizi' : 'Film', h.year].filter(Boolean).join(' · '), img: h.poster, media: h,
       }));
       const books: Result[] = (b.status === 'fulfilled' ? b.value : []).map((h, i) => ({
         key: `b${h.isbn ?? i}${h.title}`, type: 'book', title: h.title,
@@ -89,7 +91,7 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
     }
   }
 
-  const inArchive = q.trim().length >= 2 ? local.filter((c) => matches(q, c.title, c.creator)).slice(0, 3) : [];
+  const inArchive = q.trim().length >= 2 ? local.filter((c) => matches(q, c.title, c.originalTitle, c.creator)).slice(0, 3) : [];
 
   return (
     <dialog ref={ref} className="sheet add" onCancel={(e) => { e.preventDefault(); onClose(); }}>
@@ -124,7 +126,7 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
             {inArchive.map((c) => (
               <Link key={c.id} to={`/arsiv/${c.id}`} onClick={onClose} className="hit" style={{ textDecoration: 'none' }}>
                 {c.coverUrl ? <img src={c.coverUrl} alt="" /> : <span className="cover-ph" />}
-                <span><b>{c.title}</b><span className="small muted" style={{ display: 'block' }}>{CONTENT_TYPES[c.type]} · {STATUSES[c.status]}</span></span>
+                <span><b><Title c={c} className="" /></b><span className="small muted" style={{ display: 'block' }}>{CONTENT_TYPES[c.type]} · {STATUSES[c.status]}</span></span>
               </Link>
             ))}
           </div>
@@ -140,6 +142,7 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
                 {r.img ? <img src={r.img} alt="" loading="lazy" /> : <span className="cover-ph" />}
                 <span style={{ flex: 1 }}>
                   <b>{r.title}</b>
+                  {r.local && <span className="subtitle">{r.local}</span>}
                   <span className="small muted" style={{ display: 'block' }}>{r.sub}</span>
                 </span>
                 <span className="add-plus" aria-hidden>{adding === r.key ? '…' : '+'}</span>

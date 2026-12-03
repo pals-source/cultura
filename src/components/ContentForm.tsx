@@ -34,6 +34,7 @@ export default function ContentForm({
     url: initial?.url ?? '',
     notes: initial?.notes ?? '',
     coverUrl: initial?.coverUrl ?? '',
+    originalTitle: initial?.originalTitle ?? '',
   }));
   const [media, setMedia] = useState<MediaDetails | null>(null);
 
@@ -49,7 +50,7 @@ export default function ContentForm({
       duration: d.duration?.toString() ?? p.duration,
       platform: d.providers.slice(0, 2).join(', ') || p.platform,
       coverUrl: d.poster ?? p.coverUrl,
-      notes: p.notes || (d.originalTitle ? `Orijinal adı: ${d.originalTitle}` : ''),
+      originalTitle: d.originalTitle ?? '',
     }));
     setMedia(d);
   }
@@ -90,6 +91,7 @@ export default function ContentForm({
       url: f.url.trim() || undefined,
       notes: f.notes.trim() || undefined,
       coverUrl: f.coverUrl.trim() || undefined,
+      originalTitle: f.originalTitle.trim() || undefined,
       ...(media ? { externalIds: { ...initial?.externalIds, tmdb: media.tmdbId }, platformCheckedAt: today() } : {}),
     };
     let id = initial?.id;
@@ -146,9 +148,10 @@ export default function ContentForm({
             {Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Field>
-        <Field label="Başlık" wide>
+        <Field label={VIDEO.includes(t) ? "Türkçe adı / başlık" : "Başlık"} wide>
           <input value={f.title} onChange={set('title')} required autoFocus={!initial && !initialTitle} placeholder="Örn. Kürk Mantolu Madonna" />
         </Field>
+        {VIDEO.includes(t) && <Field label="Özgün adı (yabancı yapımlarda)" wide><input value={f.originalTitle} onChange={set('originalTitle')} /></Field>}
         <Field label={CREATOR_LABEL[t]}><input value={f.creator} onChange={set('creator')} /></Field>
         <Field label="Yıl"><input inputMode="numeric" value={f.year} onChange={set('year')} /></Field>
         <Field label="Tür / Kategori"><input value={f.genre} onChange={set('genre')} placeholder="Roman, dram…" /></Field>

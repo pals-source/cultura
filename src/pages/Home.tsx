@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import Title from '../components/Title';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AddSearch from '../components/AddSearch';
@@ -81,7 +82,7 @@ export default function Home() {
           <div className="list">
             {inProgress.map((c) => (
               <Link key={c.id} to={`/arsiv/${c.id}`} className="card item">
-                <div className="spread"><span className="item-title">{c.title}</span><span className="badge">{CONTENT_TYPES[c.type]}</span></div>
+                <div className="spread"><Title c={c} /><span className="badge">{CONTENT_TYPES[c.type]}</span></div>
                 <Progress value={c.progress} />
                 <div className="small muted" style={{ marginTop: 4 }}>%{c.progress}</div>
               </Link>

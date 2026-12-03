@@ -22,4 +22,11 @@ export function formatDate(iso?: string): string {
   return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** Görünen başlık: özgün ad kalın, Türkçe karşılığı altta. */
+export function displayTitle(c: { title: string; originalTitle?: string }): { main: string; sub?: string } {
+  const o = c.originalTitle?.trim();
+  if (o && normalize(o) !== normalize(c.title)) return { main: o, sub: c.title };
+  return { main: c.title };
+}
+
 export const today = () => new Date().toISOString().slice(0, 10);

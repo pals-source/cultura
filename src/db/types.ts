@@ -32,6 +32,8 @@ export interface Content {
   notes?: string;
   url?: string;
   coverUrl?: string;
+  /** Yabancı yapımlarda özgün ad (title Türkçe ad olarak kalır) */
+  originalTitle?: string;
   externalIds?: { tmdb?: string; isbn?: string };
   /** Platform bilgisinin kontrol edildiği tarih (YYYY-MM-DD) ve kaynağı */
   platformCheckedAt?: string;

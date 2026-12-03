@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import Title from '../components/Title';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import AskSection from '../components/AskSection';
@@ -35,7 +36,7 @@ export default function ContentDetail() {
         <div>
         <div className="row small"><span className="badge">{CONTENT_TYPES[c.type]}</span>
           {c.rating ? <span className="badge gold">★ {c.rating}/10</span> : <span className="badge">Puansız</span>}</div>
-        <h1 style={{ margin: '6px 0 0' }}>{c.title}</h1>
+        <Title c={c} as="h1" className="" />
         {c.creator && <p className="muted" style={{ margin: 0 }}>{c.creator}{c.year ? ` · ${c.year}` : ''}</p>}
         </div>
       </div>

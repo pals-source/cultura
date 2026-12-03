@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import Title from '../components/Title';
 import { useMemo, useState } from 'react';
 import { Link, Route, Routes, useNavigate } from 'react-router-dom';
 import AddSearch from '../components/AddSearch';
@@ -49,7 +50,7 @@ function ArchiveList() {
       (!type || c.type === type) &&
       (!status || c.status === status) &&
       (!format || (c.type === 'book' && formatsBy.get(c.id)?.has(format))) &&
-      matches(q, c.title, c.creator, c.genre, c.platform, c.cast, c.notes),
+      matches(q, c.title, c.originalTitle, c.creator, c.genre, c.platform, c.cast, c.notes),
   );
 
   const upd = <T,>(k: string, fn: (v: T) => void) => (v: T) => { writePref(k, v); fn(v); };
@@ -77,7 +78,7 @@ function ArchiveList() {
               {c.coverUrl && <img className="thumb" src={c.coverUrl} alt="" loading="lazy" />}
               <div style={{ flex: 1, minWidth: 0 }}>
               <div className="spread">
-                <span className="item-title">{c.title}</span>
+                <Title c={c} />
                 {c.rating ? <span className="badge gold">★ {c.rating}</span> : null}
               </div>
               <div className="row small muted" style={{ marginTop: 4 }}>

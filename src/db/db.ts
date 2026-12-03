@@ -113,3 +113,12 @@ export async function requestPersistence(): Promise<boolean> {
   } catch { /* ignore */ }
   return false;
 }
+
+/** Eski kayıtlarda notlara yazılmış "Orijinal adı: X" satırını alana taşır (idempotent). */
+export async function migrateOriginalTitles() {
+  const rows = await db.contents.filter((c) => !c.originalTitle && !!c.notes?.startsWith('Orijinal adı:')).toArray();
+  for (const c of rows) {
+    const [first, ...rest] = c.notes!.split('\n');
+    await db.contents.update(c.id, { originalTitle: first.replace('Orijinal adı:', '').trim(), notes: rest.join('\n').trim() || undefined });
+  }
+}

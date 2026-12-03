@@ -75,11 +75,18 @@ export function mapSearch(j: SearchRes, kind?: 'movie' | 'tv'): MediaHit[] {
 }
 
 export async function searchMedia(query: string, kind?: 'movie' | 'tv'): Promise<MediaHit[]> {
-  const query2 = query.trim();
-  let j = await tmdb<SearchRes>(kind ? `search/${kind}` : 'search/multi', { query: query2, include_adult: 'false' });
-  // Türkçe karşılığı olmayan yapımlar için dil filtresi olmadan tekrar dene
-  if (!j.results?.length) j = await tmdb<SearchRes>(kind ? `search/${kind}` : 'search/multi', { query: query2, include_adult: 'false', language: 'en-US' });
-  return mapSearch(j, kind).slice(0, 12);
+  const path = kind ? `search/${kind}` : 'search/multi';
+  const params = { query: query.trim(), include_adult: 'false' };
+  // Türkçe ve İngilizce aramayı birlikte yap: Türkçe ad + (yoksa) İngilizce afiş
+  const [tr, en] = await Promise.allSettled([tmdb<SearchRes>(path, params), tmdb<SearchRes>(path, { ...params, language: 'en-US' })]);
+  if (tr.status === 'rejected' && en.status === 'rejected') throw tr.reason;
+  const trHits = tr.status === 'fulfilled' ? mapSearch(tr.value, kind) : [];
+  const enHits = en.status === 'fulfilled' ? mapSearch(en.value, kind) : [];
+  const enBy = new Map(enHits.map((h) => [`${h.kind}${h.tmdbId}`, h]));
+  const merged: MediaHit[] = trHits.map((h) => ({ ...h, poster: h.poster ?? enBy.get(`${h.kind}${h.tmdbId}`)?.poster }));
+  const seen = new Set(merged.map((h) => `${h.kind}${h.tmdbId}`));
+  for (const h of enHits) if (!seen.has(`${h.kind}${h.tmdbId}`)) merged.push(h);
+  return merged.slice(0, 12);
 }
 
 interface Credits { cast?: { name: string; order: number }[]; crew?: { name: string; job: string }[] }
@@ -90,6 +97,7 @@ interface Detail {
   genres?: { id: number; name: string }[]; poster_path?: string | null;
   created_by?: { name: string }[]; seasons?: { season_number: number; episode_count: number }[];
   credits?: Credits; 'watch/providers'?: Providers;
+  images?: { posters?: { file_path: string; iso_639_1: string | null; vote_average?: number }[] };
 }
 
 export function mapDetail(d: Detail, kind: 'movie' | 'tv', country = 'TR'): MediaDetails {
@@ -106,7 +114,12 @@ export function mapDetail(d: Detail, kind: 'movie' | 'tv', country = 'TR'): Medi
     cast: [...(d.credits?.cast ?? [])].sort((a, b) => a.order - b.order).slice(0, 6).map((c) => c.name).join(', ') || undefined,
     genre: d.genres?.map((g) => g.name).slice(0, 2).join(', ') || undefined,
     duration: kind === 'movie' ? d.runtime || undefined : d.episode_run_time?.[0] || undefined,
-    poster: d.poster_path ? IMG + d.poster_path : undefined,
+    poster: (() => {
+      if (d.poster_path) return IMG + d.poster_path;
+      const ps = d.images?.posters ?? [];
+      const p = ps.find((x) => x.iso_639_1 === 'tr') ?? ps.find((x) => x.iso_639_1 === 'en') ?? ps[0];
+      return p ? IMG + p.file_path : undefined;
+    })(),
     providers,
     isDocumentary: !!d.genres?.some((g) => g.id === 99),
     seasons: (d.seasons ?? []).filter((s) => s.season_number > 0 && s.episode_count > 0)
@@ -116,6 +129,22 @@ export function mapDetail(d: Detail, kind: 'movie' | 'tv', country = 'TR'): Medi
 }
 
 export async function getMediaDetails(kind: 'movie' | 'tv', id: number): Promise<MediaDetails> {
-  const d = await tmdb<Detail>(`${kind}/${id}`, { append_to_response: 'credits,watch/providers' });
+  const d = await tmdb<Detail>(`${kind}/${id}`, { append_to_response: 'credits,watch/providers,images', include_image_language: 'tr,en,null' });
   return mapDetail(d, kind);
+}
+
+/** TMDB'den eklenmiş ama afişi olmayan kayıtların afişini (ve özgün adını) tamamlar. */
+export async function backfillPosters() {
+  if (!(await getTmdbKey()) || !navigator.onLine) return;
+  const rows = await db.contents.filter((c) => !!c.externalIds?.tmdb && (!c.coverUrl || c.originalTitle === undefined)).limit(30).toArray();
+  for (const c of rows) {
+    const [kind, id] = c.externalIds!.tmdb!.split('/');
+    try {
+      const d = await getMediaDetails(kind as 'movie' | 'tv', Number(id));
+      const patch: { coverUrl?: string; originalTitle?: string } = {};
+      if (!c.coverUrl && d.poster) patch.coverUrl = d.poster;
+      if (c.originalTitle === undefined) patch.originalTitle = d.originalTitle ?? '';
+      if (Object.keys(patch).length) await db.contents.update(c.id, patch);
+    } catch { /* sonra tekrar dener */ }
+  }
 }
