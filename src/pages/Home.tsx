@@ -10,6 +10,7 @@ import { daysUntil, money, summarize, upcomingRenewal } from '../lib/money';
 import { formatDate } from '../lib/text';
 import { useSyncState } from '../components/SyncCard';
 import { useDueCount } from '../components/Review';
+import { useAirInfo } from '../lib/airInfo';
 
 export default function Home() {
   const nav = useNavigate();
@@ -24,8 +25,12 @@ export default function Home() {
     ]);
     return { contents, subs, events, lastBackup: lastBackup?.value as string | undefined, knowledgeCount };
   }, []);
+  const air = useAirInfo(data?.contents);
   if (!data) return null;
 
+  const newEps = data.contents.filter((c) => air.get(c.id)?.newEp);
+  const soon = data.contents.filter((c) => air.get(c.id)?.soon && daysUntil(air.get(c.id)!.soon!.date) <= 14)
+    .sort((a, b) => air.get(a.id)!.soon!.date.localeCompare(air.get(b.id)!.soon!.date));
   const inProgress = data.contents.filter((c) => c.status === 'in_progress')
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
   const renewals = data.subs.filter((s) => s.status === 'active' && s.cadence !== 'free')
@@ -74,6 +79,24 @@ export default function Home() {
         <Link to="/bilgi?kartlar" className="card item spread">
           <span><b>{dueCards} bilgi kartı</b> bugün tekrar bekliyor</span><span className="btn primary">Başla</span>
         </Link>
+      )}
+
+      {(newEps.length > 0 || soon.length > 0) && (
+        <div>
+          <h2>Diziler</h2>
+          <div className="card list">
+            {newEps.map((c) => (
+              <Link key={c.id} to={`/arsiv/${c.id}`} className="spread" style={{ textDecoration: 'none', color: 'inherit' }}>
+                <Title c={c} /><span className="badge new">Yeni: {air.get(c.id)!.newEp}</span>
+              </Link>
+            ))}
+            {soon.map((c) => (
+              <Link key={c.id} to={`/arsiv/${c.id}`} className="spread" style={{ textDecoration: 'none', color: 'inherit' }}>
+                <Title c={c} /><span className="badge gold">{air.get(c.id)!.soon!.label} · {formatDate(air.get(c.id)!.soon!.date)}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
       )}
 
       <div>

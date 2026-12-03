@@ -27,3 +27,19 @@ describe('TMDB', () => {
     expect(d).toMatchObject({ creator: 'Y', duration: 90, isDocumentary: true });
   });
 });
+
+import { firstUnwatchedAired, hasUnwatchedAired } from './tmdb';
+describe('yeni bölüm tespiti', () => {
+  const eps = [1, 2, 3].map((n) => ({ id: `1-${n}`, season: 1, number: n })).concat([1, 2].map((n) => ({ id: `2-${n}`, season: 2, number: n })));
+  it('yayınlanan ama izlenmeyen bölümü bulur, yayınlanmamışları saymaz', () => {
+    const st = { eps, watched: new Set(['1-1', '1-2', '1-3']) };
+    expect(hasUnwatchedAired(st, { date: '2026-12-01', season: 2, episode: 1 })).toBe(true);
+    expect(firstUnwatchedAired(st, { date: '2026-12-01', season: 2, episode: 1 })?.id).toBe('2-1');
+    expect(hasUnwatchedAired(st, { date: '2026-01-01', season: 1, episode: 3 })).toBe(false);
+    expect(hasUnwatchedAired({ eps, watched: new Set() }, { date: 'x', season: 2, episode: 2 })).toBe(false);
+  });
+  it('mapDetail yayın bilgisini çıkarır', () => {
+    const d = mapDetail({ id: 1, name: 'X', status: 'Returning Series', next_episode_to_air: { air_date: '2026-12-20', season_number: 3, episode_number: 1 }, last_episode_to_air: { air_date: '2025-05-01', season_number: 2, episode_number: 8 } }, 'tv');
+    expect(d.airing).toMatchObject({ status: 'Returning Series', next: { date: '2026-12-20', season: 3, episode: 1 }, lastAired: { season: 2, episode: 8 } });
+  });
+});

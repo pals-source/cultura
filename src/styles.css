@@ -197,3 +197,4 @@ details summary { cursor: pointer; }
 .home-search { width: 100%; font: inherit; color: var(--text); padding: 12px 14px; cursor: text; text-align: left; min-height: 48px; }
 .subtitle { display: block; font-weight: 300; font-size: .82em; color: var(--muted); line-height: 1.3; }
 h1 .subtitle { font-size: .62em; margin-top: 2px; }
+.badge.new { background: var(--primary); color: var(--primary-text); }

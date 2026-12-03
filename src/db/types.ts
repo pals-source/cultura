@@ -34,6 +34,8 @@ export interface Content {
   coverUrl?: string;
   /** Yabancı yapımlarda özgün ad (title Türkçe ad olarak kalır) */
   originalTitle?: string;
+  /** Dizi yayın bilgisi (TMDB) */
+  airing?: Airing;
   externalIds?: { tmdb?: string; isbn?: string };
   /** Platform bilgisinin kontrol edildiği tarih (YYYY-MM-DD) ve kaynağı */
   platformCheckedAt?: string;
@@ -150,4 +152,12 @@ export interface Review {
   reps: number;
   lapses: number;
   lastReviewed?: string;
+}
+
+export interface AirEp { date: string; season: number; episode: number }
+export interface Airing {
+  status?: string; // Returning Series, Ended, Canceled, In Production…
+  next?: AirEp;
+  lastAired?: AirEp;
+  checkedAt: string;
 }

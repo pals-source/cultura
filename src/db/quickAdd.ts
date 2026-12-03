@@ -13,6 +13,7 @@ export async function createFromMedia(d: MediaDetails, type: ContentType, status
     coverUrl: d.poster,
     externalIds: { tmdb: d.tmdbId },
     originalTitle: d.originalTitle,
+    airing: d.airing,
   });
   if (type === 'series') for (const s of d.seasons) await addSeason(id, s.season, s.episodes);
   return id;

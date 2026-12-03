@@ -1,4 +1,6 @@
 import { db } from '../db/db';
+import { addSeason } from '../db/content';
+import type { AirEp, Airing } from '../db/types';
 
 /* TMDB: film / dizi / belgesel bilgisi. Anahtar her cihazda yerel saklanır. */
 
@@ -25,6 +27,7 @@ export interface MediaDetails {
   isDocumentary: boolean;
   seasons: { season: number; episodes: number }[];
   tmdbId: string;
+  airing?: Airing;
 }
 
 const IMG = 'https://image.tmdb.org/t/p/w342';
@@ -97,8 +100,14 @@ interface Detail {
   genres?: { id: number; name: string }[]; poster_path?: string | null;
   created_by?: { name: string }[]; seasons?: { season_number: number; episode_count: number }[];
   credits?: Credits; 'watch/providers'?: Providers;
+  status?: string;
+  next_episode_to_air?: { air_date?: string; season_number: number; episode_number: number } | null;
+  last_episode_to_air?: { air_date?: string; season_number: number; episode_number: number } | null;
   images?: { posters?: { file_path: string; iso_639_1: string | null; vote_average?: number }[] };
 }
+
+const airEp = (e?: { air_date?: string; season_number: number; episode_number: number } | null): AirEp | undefined =>
+  e?.air_date ? { date: e.air_date, season: e.season_number, episode: e.episode_number } : undefined;
 
 export function mapDetail(d: Detail, kind: 'movie' | 'tv', country = 'TR'): MediaDetails {
   const title = d.title ?? d.name ?? '';
@@ -125,6 +134,12 @@ export function mapDetail(d: Detail, kind: 'movie' | 'tv', country = 'TR'): Medi
     seasons: (d.seasons ?? []).filter((s) => s.season_number > 0 && s.episode_count > 0)
       .map((s) => ({ season: s.season_number, episodes: s.episode_count })),
     tmdbId: `${kind}/${d.id}`,
+    airing: kind === 'tv' ? {
+      status: d.status,
+      next: airEp(d.next_episode_to_air),
+      lastAired: airEp(d.last_episode_to_air),
+      checkedAt: new Date().toISOString(),
+    } : undefined,
   };
 }
 
@@ -147,4 +162,48 @@ export async function backfillPosters() {
       if (Object.keys(patch).length) await db.contents.update(c.id, patch);
     } catch { /* sonra tekrar dener */ }
   }
+}
+
+const ENDED = new Set(['Ended', 'Canceled']);
+
+/** Takipteki dizilerin yayın bilgisini yeniler; yeni sezon/bölüm çıktıysa bölüm listesine ekler. */
+export async function refreshAiring(force = false) {
+  if (!(await getTmdbKey()) || !navigator.onLine) return;
+  const staleMs = 12 * 3600 * 1000;
+  const rows = await db.contents.filter((c) =>
+    c.type === 'series' && !!c.externalIds?.tmdb?.startsWith('tv/') && c.status !== 'dropped' &&
+    (force || !c.airing || (!ENDED.has(c.airing.status ?? '') && Date.now() - Date.parse(c.airing.checkedAt) > staleMs)),
+  ).limit(40).toArray();
+  for (const c of rows) {
+    try {
+      const d = await getMediaDetails('tv', Number(c.externalIds!.tmdb!.split('/')[1]));
+      for (const s of d.seasons) await addSeason(c.id, s.season, s.episodes); // yalnızca eksikleri ekler
+      const patch: Partial<typeof c> = { airing: d.airing };
+      // Bitmiş sayılan dizide yeni bölüm çıktıysa tekrar "devam ediyor"a al
+      if (c.status === 'completed' && d.airing?.lastAired && hasUnwatchedAired(await episodesState(c.id), d.airing.lastAired)) patch.status = 'in_progress';
+      await db.contents.update(c.id, patch);
+    } catch { /* sonra tekrar */ }
+  }
+}
+
+async function episodesState(contentId: string) {
+  const [eps, evs] = await Promise.all([
+    db.episodes.where('contentId').equals(contentId).toArray(),
+    db.watchEvents.where('contentId').equals(contentId).toArray(),
+  ]);
+  const watched = new Set(evs.map((e) => e.episodeId));
+  return { eps, watched };
+}
+
+const le = (a: { season: number; number: number }, b: AirEp) => a.season < b.season || (a.season === b.season && a.number <= b.episode);
+
+/** Yayınlanmış ama izlenmemiş bölüm var mı (yalnızca izlemeye başlanmış diziler için anlamlı). */
+export function hasUnwatchedAired(st: { eps: { id: string; season: number; number: number }[]; watched: Set<string> }, lastAired?: AirEp) {
+  if (!lastAired || st.watched.size === 0) return false;
+  return st.eps.some((e) => le(e, lastAired) && !st.watched.has(e.id));
+}
+
+export function firstUnwatchedAired(st: { eps: { id: string; season: number; number: number }[]; watched: Set<string> }, lastAired?: AirEp) {
+  if (!lastAired) return undefined;
+  return [...st.eps].sort((a, b) => a.season - b.season || a.number - b.number).find((e) => le(e, lastAired) && !st.watched.has(e.id));
 }

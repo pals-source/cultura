@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import Title from '../components/Title';
+import { statusOptions } from '../lib/status';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import AskSection from '../components/AskSection';
@@ -42,7 +43,7 @@ export default function ContentDetail() {
       </div>
 
       <div className="card">
-        <Chips value={c.status} options={STATUSES} onChange={(s) => s && setStatus(c.id, s as Status)} />
+        <Chips value={c.status} options={statusOptions(c.type)} onChange={(s) => s && setStatus(c.id, s as Status)} />
         {c.type !== 'series' && c.type !== 'book' && <ProgressEditor c={c} />}
         {(c.type === 'series' || c.type === 'book') && (
           <><Progress value={c.progress} /><p className="small muted" style={{ margin: '6px 0 0' }}>%{c.progress}</p></>
@@ -218,6 +219,16 @@ function SeriesSection({ c }: { c: Content }) {
               <button className="btn primary" onClick={() => watchEpisode(c.id, next.id, c.duration)}>İzledim ✓</button>
             </div>
           ) : <div>Tüm bölümler izlendi.</div>}
+          {c.airing?.next && (
+            <div style={{ marginTop: 6 }}>
+              Yakında: <b>{epLabel({ season: c.airing.next.season, number: c.airing.next.episode })}</b> · {formatDate(c.airing.next.date)}
+            </div>
+          )}
+          {c.airing?.status && !c.airing.next && (
+            <div className="muted" style={{ marginTop: 6 }}>
+              {c.airing.status === 'Ended' ? 'Dizi sona erdi.' : c.airing.status === 'Canceled' ? 'Dizi iptal edildi.' : 'Yeni bölüm tarihi henüz açıklanmadı.'}
+            </div>
+          )}
           <div className="muted" style={{ marginTop: 6 }}>
             Spoiler sınırı: {boundary ? `${epLabel(boundary)} dahil` : 'henüz izlenen bölüm yok'}
           </div>

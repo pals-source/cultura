@@ -6,7 +6,10 @@ import AddSearch from '../components/AddSearch';
 import { Chips, Progress } from '../components/ui';
 import { db } from '../db/db';
 import { BOOK_FORMATS, CONTENT_TYPES, STATUSES, type BookFormat, type ContentType, type Status } from '../db/types';
-import { matches } from '../lib/text';
+import { formatDate, matches } from '../lib/text';
+import { useAirInfo } from '../lib/airInfo';
+import { statusLabel, verbs } from '../lib/status';
+import type { Content } from '../db/types';
 import ContentDetail from './ContentDetail';
 
 export default function Archive() {
@@ -29,12 +32,14 @@ function ArchiveList() {
   const nav = useNavigate();
   const [q, setQ] = useState(() => readPref('a.q', ''));
   const [type, setType] = useState<ContentType | ''>(() => readPref('a.type', ''));
-  const [status, setStatus] = useState<Status | ''>(() => readPref('a.status', ''));
+  const [status, setStatus] = useState<Filter>(() => readPref('a.status', ''));
   const [format, setFormat] = useState<BookFormat | ''>(() => readPref('a.format', ''));
   const [adding, setAdding] = useState(false);
 
   const contents = useLiveQuery(() => db.contents.orderBy('updatedAt').reverse().toArray(), []);
   const editions = useLiveQuery(() => db.editions.toArray(), []);
+
+  const airInfo = useAirInfo(contents);
 
   const formatsBy = useMemo(() => {
     const m = new Map<string, Set<BookFormat>>();
@@ -45,13 +50,15 @@ function ArchiveList() {
     return m;
   }, [editions]);
 
-  const items = (contents ?? []).filter(
+  let items = (contents ?? []).filter(
     (c) =>
       (!type || c.type === type) &&
-      (!status || c.status === status) &&
+      matchFilter(c, status, airInfo.get(c.id)) &&
       (!format || (c.type === 'book' && formatsBy.get(c.id)?.has(format))) &&
       matches(q, c.title, c.originalTitle, c.creator, c.genre, c.platform, c.cast, c.notes),
   );
+
+  if (status === 'soon') items = [...items].sort((a, b) => (airInfo.get(a.id)?.soon?.date ?? '').localeCompare(airInfo.get(b.id)?.soon?.date ?? ''));
 
   const upd = <T,>(k: string, fn: (v: T) => void) => (v: T) => { writePref(k, v); fn(v); };
 
@@ -60,8 +67,8 @@ function ArchiveList() {
       <h1>Arşiv</h1>
       <input className="search" type="search" placeholder="Başlık, yazar, yönetmen, not ara…" value={q}
         onChange={(e) => upd('a.q', setQ)(e.target.value)} aria-label="Ara" />
-      <Chips value={type} options={CONTENT_TYPES} onChange={upd('a.type', (v: ContentType | '') => { setType(v); if (v !== 'book') setFormat(''); })} all="Tümü" />
-      <Chips value={status} options={STATUSES} onChange={upd('a.status', setStatus)} all="Her durum" />
+      <Chips value={type} options={CONTENT_TYPES} onChange={upd('a.type', (v: ContentType | '') => { setType(v); if (v !== 'book') setFormat(''); if (v && v !== 'series' && (status === 'new' || status === 'soon')) { writePref('a.status', ''); setStatus(''); } })} all="Tümü" />
+      <Chips value={status} options={filterLabels(type)} onChange={upd('a.status', setStatus)} all="Her durum" />
       {type === 'book' && <Chips value={format} options={BOOK_FORMATS} onChange={upd('a.format', setFormat)} all="Her format" />}
 
       {contents === undefined ? null : contents.length === 0 ? (
@@ -83,7 +90,9 @@ function ArchiveList() {
               </div>
               <div className="row small muted" style={{ marginTop: 4 }}>
                 <span className="badge">{CONTENT_TYPES[c.type]}</span>
-                <span className="badge">{STATUSES[c.status]}</span>
+                <span className="badge">{statusLabel(c)}</span>
+                {airInfo.get(c.id)?.newEp && <span className="badge new">Yeni: {airInfo.get(c.id)!.newEp}</span>}
+                {airInfo.get(c.id)?.soon && <span className="badge gold">{airInfo.get(c.id)!.soon!.label} · {formatDate(airInfo.get(c.id)!.soon!.date)}</span>}
                 {c.creator && <span>{c.creator}</span>}
                 {c.year && <span>· {c.year}</span>}
               </div>
@@ -97,4 +106,19 @@ function ArchiveList() {
       {adding && <AddSearch initialType={type || undefined} onClose={() => setAdding(false)} />}
     </section>
   );
+}
+
+type Filter = '' | Status | 'new' | 'soon';
+function filterLabels(t: ContentType | ''): Record<Exclude<Filter, ''>, string> {
+  const v = verbs(t);
+  const base = { in_progress: v.in_progress, completed: v.completed, planned: v.planned, dropped: STATUSES.dropped };
+  if (t && t !== 'series') return base as Record<Exclude<Filter, ''>, string>;
+  return { in_progress: v.in_progress, new: 'Yeni bölüm çıktı', soon: 'Yakında', completed: v.completed, planned: v.planned, dropped: STATUSES.dropped };
+}
+
+function matchFilter(c: Content, f: Filter, air?: { newEp?: string; soon?: unknown }) {
+  if (!f) return true;
+  if (f === 'new') return !!air?.newEp;
+  if (f === 'soon') return !!air?.soon;
+  return c.status === f;
 }
