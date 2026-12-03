@@ -34,7 +34,7 @@ export default function ServerCard() {
     <div className="card">
       <h2 style={{ marginTop: 0 }}>AI ve bildirimler</h2>
       <p className="small muted" style={{ marginTop: 0 }}>
-        Kendi ücretsiz Vercel sunucun üzerinden sorulara uygulama içinde Gemini cevap verir ve her sabah tek bir özet bildirimi gelir
+        Kendi ücretsiz Vercel sunucun üzerinden sorulara uygulama içinde AI cevap verir ve her sabah tek bir özet bildirimi gelir
         (bugün çıkan bölümler, yenilenecek üyelikler, tekrar kartları). Sunucu, senkron anahtarınla yetki kontrolü yapar.
       </p>
       <form className="form" onSubmit={(e) => { e.preventDefault(); run(() => setApiUrl(input || null), input ? 'Sunucu adresi kaydedildi.' : 'Sunucu adresi kaldırıldı.'); }}>
@@ -65,8 +65,8 @@ export default function ServerCard() {
       )}
       {msg && <p className="small" role="status" style={{ color: msg.ok ? 'var(--primary)' : 'var(--danger)' }}>{msg.text}</p>}
       <p className="small muted" style={{ marginBottom: 0 }}>
-        Not: Gemini'nin ücretsiz katmanında gönderilen sorular Google tarafından ürün geliştirmek için kullanılabilir. Notların yalnızca
-        “Kendi notlarımı da ekle” işaretlersen gider.
+        Sorular Vercel'in ücretsiz aylık AI kredisiyle Google Gemini'ye gider. Notların yalnızca “Kendi notlarımı da ekle” işaretlersen gider.
+        Bildirimleri açtığında sabah özetini hazırlayabilmek için senkron anahtarın sunucuda şifreli saklanır.
       </p>
     </div>
   );

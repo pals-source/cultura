@@ -1,5 +1,6 @@
 import { db } from '../db/db';
 import { getConfig } from './sync';
+import { getTmdbKey } from './tmdb';
 
 /* Cultura sunucusu (Vercel): gerçek AI cevabı ve günlük bildirimler. Yetki = senkron anahtarı. */
 
@@ -71,7 +72,7 @@ export async function enablePush() {
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64url(publicKey) });
   const ua = navigator.userAgent;
   const name = /iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Mac/.test(ua) ? 'Mac' : 'Cihaz';
-  await call('push', { method: 'POST', body: JSON.stringify({ subscription: sub.toJSON(), deviceId: await deviceId(), name }) });
+  await call('push', { method: 'POST', body: JSON.stringify({ subscription: sub.toJSON(), deviceId: await deviceId(), name, tmdbKey: (await getTmdbKey()) ?? undefined }) });
   await db.local.bulkPut([{ key: 'pushOn', value: true }, { key: 'pushKey', value: publicKey }]);
 }
 

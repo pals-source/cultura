@@ -116,7 +116,7 @@ function AskSheet({ c, onClose, onAnswered }: { c: Content; onClose: () => void;
       const r = await askAI(prompt);
       const t = now();
       const id = newId();
-      await db.answers.add({ id, contentId: c.id, question: question.trim(), answer: r.answer.trim(), spoilerBoundary: boundary!.value, source: 'Gemini', createdAt: t, updatedAt: t });
+      await db.answers.add({ id, contentId: c.id, question: question.trim(), answer: r.answer.trim(), spoilerBoundary: boundary!.value, source: /gemini/i.test(r.model) ? 'Gemini' : r.model, createdAt: t, updatedAt: t });
       onAnswered(id);
       onClose();
     } catch (e) { setAiErr((e as Error).message); } finally { setThinking(false); }

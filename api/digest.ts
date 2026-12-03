@@ -1,12 +1,10 @@
 import * as webpush from 'web-push';
-import { env, readRepoFile, vapidKeys, writeRepoFile } from './_lib/common.js';
+import { env, readRepoFile, readState, unseal, vapidKeys, writeState } from './_lib/common.js';
 import { buildDigest, istanbulToday, type AirEp, type DigestInput } from './_lib/digest.js';
-import type { StoredSub } from './push.js';
 
 /* Vercel Cron her sabah çağırır (vercel.json). Elle de çağrılabilir: /api/digest?dry=1 yalnızca önizler. */
 
-async function freshAiring(contents: DigestInput['contents']) {
-  const token = env('TMDB_TOKEN');
+async function freshAiring(contents: DigestInput['contents'], token: string) {
   if (!token) return;
   const ae = (e?: { air_date?: string; season_number: number; episode_number: number } | null): AirEp | undefined =>
     e?.air_date ? { date: e.air_date, season: e.season_number, episode: e.episode_number } : undefined;
@@ -31,26 +29,28 @@ export async function GET(req: Request) {
   if (secret && req.headers.get('authorization') !== `Bearer ${secret}` && url.searchParams.get('key') !== secret)
     return new Response('Yetkisiz', { status: 401 });
 
-  const { data } = await readRepoFile<{ data: DigestInput }>('data.json');
+  const state = await readState();
+  const dataToken = env('DATA_TOKEN') || unseal(state.dataToken);
+  if (!dataToken) return Response.json({ sent: 0, reason: 'henüz hiçbir cihaz bildirimleri açmadı' });
+  const { data } = await readRepoFile<{ data: DigestInput }>('data.json', dataToken);
   if (!data) return Response.json({ sent: 0, reason: 'veri yok' });
   const input = data.data;
   for (const k of ['contents', 'episodes', 'watchEvents', 'subscriptions', 'knowledge', 'reviews'] as const) input[k] ??= [] as never;
-  await freshAiring(input.contents);
+  await freshAiring(input.contents, env('TMDB_TOKEN') || unseal(state.tmdbKey));
   const today = istanbulToday(new Date(), env('TZ_NAME') || 'Europe/Istanbul');
   const digest = buildDigest(input, today);
   if (url.searchParams.get('dry')) return Response.json({ today, digest });
   if (!digest) return Response.json({ sent: 0, reason: 'bugün bildirilecek bir şey yok' });
 
-  const { sha, data: subsFile } = await readRepoFile<{ subs: StoredSub[] }>('push-subscriptions.json');
-  const subs = subsFile?.subs ?? [];
+  const subs = state.subs;
   const k = vapidKeys();
   webpush.setVapidDetails('https://pals-source.github.io/cultura/', k.publicKey, k.privateKey);
   const dead: string[] = [];
   let sent = 0;
   await Promise.all(subs.map(async (s) => {
-    try { await webpush.sendNotification(s.subscription, JSON.stringify(digest), { TTL: 6 * 3600 }); sent++; }
+    try { await webpush.sendNotification(s.subscription as webpush.PushSubscription, JSON.stringify(digest), { TTL: 6 * 3600 }); sent++; }
     catch (e) { const code = (e as { statusCode?: number }).statusCode; if (code === 404 || code === 410) dead.push(s.deviceId); }
   }));
-  if (dead.length) await writeRepoFile('push-subscriptions.json', { subs: subs.filter((s) => !dead.includes(s.deviceId)) }, sha, 'Geçersiz bildirim abonelikleri temizlendi').catch(() => {});
+  if (dead.length) await writeState({ ...state, subs: subs.filter((s) => !dead.includes(s.deviceId)) }).catch(() => {});
   return Response.json({ today, sent, removed: dead.length });
 }

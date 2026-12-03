@@ -8,16 +8,47 @@ export function OPTIONS(req: Request) {
   return new Response(null, { status: 204, headers: cors(req) });
 }
 
+const gatewayModel = () => env('AI_MODEL') || 'google/gemini-2.5-flash';
+const useGemini = () => !!env('GEMINI_API_KEY');
+const onVercel = () => !!env('VERCEL');
+
 export async function GET(req: Request) {
-  return json(req, { ok: true, ai: !!env('GEMINI_API_KEY'), model: env('GEMINI_MODEL') || 'gemini-2.5-flash' });
+  return json(req, { ok: true, ai: useGemini() || onVercel(), model: useGemini() ? env('GEMINI_MODEL') || 'gemini-2.5-flash' : gatewayModel() });
 }
 
 export async function POST(req: Request) {
   if (!(await authorize(req))) return json(req, { error: 'Yetkisiz. Uygulamada senkronun bağlı olması gerekiyor.' }, 401);
-  const key = env('GEMINI_API_KEY');
-  if (!key) return json(req, { error: 'Sunucuda GEMINI_API_KEY tanımlı değil.' }, 500);
   const { prompt } = (await req.json().catch(() => ({}))) as { prompt?: string };
   if (!prompt || prompt.length > 20000) return json(req, { error: 'Soru boş ya da çok uzun.' }, 400);
+  return useGemini() ? askGemini(req, prompt) : askGateway(req, prompt);
+}
+
+/** Vercel AI Gateway: Vercel'in verdiği kimlik (OIDC) ile çalışır, anahtar gerekmez. */
+async function askGateway(req: Request, prompt: string) {
+  const token = req.headers.get('x-vercel-oidc-token') || env('VERCEL_OIDC_TOKEN') || env('AI_GATEWAY_API_KEY');
+  if (!token) return json(req, { error: 'Sunucuda AI kimliği bulunamadı.' }, 500);
+  const model = gatewayModel();
+  const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model, temperature: 0.4, max_tokens: 2048,
+      messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }],
+    }),
+  });
+  const j = (await r.json().catch(() => ({}))) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } | string };
+  if (!r.ok) {
+    const m = typeof j.error === 'string' ? j.error : j.error?.message;
+    const msg = r.status === 402 || r.status === 429 ? 'Bu ayın ücretsiz AI kredisi ya da hız sınırı doldu, daha sonra tekrar dene.' : `AI hatası: ${m ?? r.status}`;
+    return json(req, { error: msg }, r.status === 429 || r.status === 402 ? 429 : 502);
+  }
+  const text = (j.choices?.[0]?.message?.content ?? '').trim();
+  if (!text) return json(req, { error: 'AI boş cevap döndü.' }, 502);
+  return json(req, { answer: text, model });
+}
+
+async function askGemini(req: Request, prompt: string) {
+  const key = env('GEMINI_API_KEY');
   const model = env('GEMINI_MODEL') || 'gemini-2.5-flash';
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
