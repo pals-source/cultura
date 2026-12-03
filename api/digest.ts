@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { env, readRepoFile, vapidKeys, writeRepoFile } from './_lib/common.js';
 import { buildDigest, istanbulToday, type AirEp, type DigestInput } from './_lib/digest.js';
 import type { StoredSub } from './push.js';

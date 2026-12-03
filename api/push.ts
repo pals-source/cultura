@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { authorize, cors, json, readRepoFile, vapidKeys, writeRepoFile } from './_lib/common.js';
 
 export interface StoredSub { deviceId: string; name?: string; subscription: webpush.PushSubscription; at: string }
