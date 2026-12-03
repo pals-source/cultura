@@ -29,11 +29,14 @@ export default function ContentDetail() {
   return (
     <section className="stack">
       <Link to="/arsiv" className="back">‹ Arşiv</Link>
-      <div>
+      <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end' }}>
+        {c.coverUrl && <img className="cover" src={c.coverUrl} alt="" />}
+        <div>
         <div className="row small"><span className="badge">{CONTENT_TYPES[c.type]}</span>
           {c.rating ? <span className="badge gold">★ {c.rating}/10</span> : <span className="badge">Puansız</span>}</div>
         <h1 style={{ margin: '6px 0 0' }}>{c.title}</h1>
         {c.creator && <p className="muted" style={{ margin: 0 }}>{c.creator}{c.year ? ` · ${c.year}` : ''}</p>}
+        </div>
       </div>
 
       <div className="card">

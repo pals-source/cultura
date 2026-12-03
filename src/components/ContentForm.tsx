@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { createContent, updateContent } from '../db/content';
-import { CONTENT_TYPES, STATUSES, type Content, type ContentType, type Status } from '../db/types';
+import { createContent, saveEdition, updateContent } from '../db/content';
+import { db } from '../db/db';
+import type { BookHit } from '../lib/books';
+import BookLookup from './BookLookup';
+import { BOOK_FORMATS, CONTENT_TYPES, STATUSES, type BookFormat, type Content, type ContentType, type Status } from '../db/types';
 import { Field, numOrUndef, Sheet } from './ui';
 
 const CREATOR_LABEL: Record<ContentType, string> = {
@@ -27,7 +30,21 @@ export default function ContentForm({
     endDate: initial?.endDate ?? '',
     url: initial?.url ?? '',
     notes: initial?.notes ?? '',
+    coverUrl: initial?.coverUrl ?? '',
   }));
+  const [book, setBook] = useState<{ isbn?: string; pages?: number; format: BookFormat } | null>(null);
+
+  function pickBook(h: BookHit) {
+    setF((p) => ({
+      ...p,
+      title: h.title,
+      creator: h.authors.join(', ') || p.creator,
+      year: h.year?.toString() ?? p.year,
+      genre: h.genre ?? p.genre,
+      coverUrl: h.cover ?? p.coverUrl,
+    }));
+    setBook({ isbn: h.isbn, pages: h.pages, format: book?.format ?? 'physical' });
+  }
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const t = f.type as ContentType;
 
@@ -50,10 +67,16 @@ export default function ContentForm({
       endDate: f.endDate || undefined,
       url: f.url.trim() || undefined,
       notes: f.notes.trim() || undefined,
+      coverUrl: f.coverUrl.trim() || undefined,
     };
     let id = initial?.id;
     if (id) await updateContent(id, data);
     else id = await createContent(data);
+    if (t === 'book' && book && (book.isbn || book.pages)) {
+      const existing = await db.editions.where('contentId').equals(id).toArray();
+      if (!existing.some((e) => e.format === book.format || (book.isbn && e.isbn === book.isbn)))
+        await saveEdition({ contentId: id, format: book.format, isbn: book.isbn, pagesTotal: book.pages, pagesRead: 0 });
+    }
     onSaved?.(id);
     onClose();
   }
@@ -61,6 +84,19 @@ export default function ContentForm({
   return (
     <Sheet title={initial ? 'Düzenle' : 'Yeni içerik'} onClose={onClose}>
       <form className="form" onSubmit={submit}>
+        {t === 'book' && <BookLookup onPick={pickBook} />}
+        {t === 'book' && book && (
+          <div className="field wide row small" style={{ alignItems: 'center' }}>
+            {f.coverUrl && <img className="thumb" src={f.coverUrl} alt="" />}
+            <span style={{ flex: 1 }}>
+              {[book.isbn && `ISBN ${book.isbn}`, book.pages && `${book.pages} sayfa`].filter(Boolean).join(' · ') || 'Bilgiler dolduruldu'}
+              {' '}bir kopya olarak eklenecek:
+            </span>
+            <select style={{ width: 'auto' }} value={book.format} onChange={(e) => setBook({ ...book, format: e.target.value as BookFormat })} aria-label="Kopya formatı">
+              {Object.entries(BOOK_FORMATS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </div>
+        )}
         <Field label="Tür">
           <select value={f.type} onChange={set('type')}>
             {Object.entries(CONTENT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -72,7 +108,7 @@ export default function ContentForm({
           </select>
         </Field>
         <Field label="Başlık" wide>
-          <input value={f.title} onChange={set('title')} required autoFocus placeholder="Örn. Kürk Mantolu Madonna" />
+          <input value={f.title} onChange={set('title')} required autoFocus={t !== 'book'} placeholder="Örn. Kürk Mantolu Madonna" />
         </Field>
         <Field label={CREATOR_LABEL[t]}><input value={f.creator} onChange={set('creator')} /></Field>
         <Field label="Yıl"><input inputMode="numeric" value={f.year} onChange={set('year')} /></Field>
@@ -99,6 +135,7 @@ export default function ContentForm({
         <Field label="Bağlantı"><input type="url" value={f.url} onChange={set('url')} placeholder="https://" /></Field>
         <Field label="Başlangıç"><input type="date" value={f.startDate} onChange={set('startDate')} /></Field>
         <Field label={t === 'film' ? 'İzleme tarihi' : 'Bitiş'}><input type="date" value={f.endDate} onChange={set('endDate')} /></Field>
+        <Field label="Kapak görseli (bağlantı)" wide><input type="url" value={f.coverUrl} onChange={set('coverUrl')} placeholder="https://" /></Field>
         <Field label="Notlar" wide><textarea value={f.notes} onChange={set('notes')} /></Field>
         <datalist id="platforms">
           {['Netflix', 'HBO Max', 'Disney+', 'Apple TV+', 'TOD', 'YouTube', 'PuhuTV', 'Amazon Prime', 'Spotify', 'Sinema', 'TV']

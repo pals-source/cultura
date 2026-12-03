@@ -31,6 +31,7 @@ export interface Content {
   rating?: number; // 1–10, boş = puansız
   notes?: string;
   url?: string;
+  coverUrl?: string;
   duration?: number; // dakika
   startDate?: string; // YYYY-MM-DD
   endDate?: string;

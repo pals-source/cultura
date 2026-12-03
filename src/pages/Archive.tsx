@@ -73,7 +73,9 @@ function ArchiveList() {
         <div className="list">
           <p className="muted small" style={{ margin: 0 }}>{items.length} içerik</p>
           {items.map((c) => (
-            <Link key={c.id} to={c.id} className="card item">
+            <Link key={c.id} to={c.id} className="card item" style={{ display: 'flex', gap: 12 }}>
+              {c.coverUrl && <img className="thumb" src={c.coverUrl} alt="" loading="lazy" />}
+              <div style={{ flex: 1, minWidth: 0 }}>
               <div className="spread">
                 <span className="item-title">{c.title}</span>
                 {c.rating ? <span className="badge gold">★ {c.rating}</span> : null}
@@ -85,6 +87,7 @@ function ArchiveList() {
                 {c.year && <span>· {c.year}</span>}
               </div>
               {c.status === 'in_progress' && <Progress value={c.progress} />}
+              </div>
             </Link>
           ))}
         </div>
