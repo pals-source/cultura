@@ -5,6 +5,8 @@ import { spoilerBoundary } from '../db/content';
 import { db, newId, now } from '../db/db';
 import { CONTENT_TYPES, type Content } from '../db/types';
 import { ASK_KINDS, boundaryOf, boundarySentence, buildPrompt, chatgptUrl, claudeUrl, type AskKind } from '../lib/ask';
+import { askAI, serverStatus } from '../lib/server';
+import { getConfig } from '../lib/sync';
 import { formatDate } from '../lib/text';
 import { confirmDelete, Sheet } from './ui';
 
@@ -74,12 +76,12 @@ export default function AskSection({ c }: { c: Content }) {
           )}
         </div>
       ))}
-      {asking && <AskSheet c={c} onClose={() => setAsking(false)} />}
+      {asking && <AskSheet c={c} onClose={() => setAsking(false)} onAnswered={(id) => { setOpen(id ?? null); setFlash('Cevap kaydedildi.'); setTimeout(() => setFlash(''), 3000); }} />}
     </div>
   );
 }
 
-function AskSheet({ c, onClose }: { c: Content; onClose: () => void }) {
+function AskSheet({ c, onClose, onAnswered }: { c: Content; onClose: () => void; onAnswered: (id?: string) => void }) {
   const episodes = useLiveQuery(() => db.episodes.where('contentId').equals(c.id).toArray(), [c.id]);
   const events = useLiveQuery(() => db.watchEvents.where('contentId').equals(c.id).toArray(), [c.id]);
   const editions = useLiveQuery(() => db.editions.where('contentId').equals(c.id).toArray(), [c.id]);
@@ -88,6 +90,15 @@ function AskSheet({ c, onClose }: { c: Content; onClose: () => void }) {
   const [question, setQuestion] = useState(() => ASK_KINDS[kinds[0]].text(c));
   const [withNotes, setWithNotes] = useState(false);
   const [copied, setCopied] = useState('');
+  const [aiReady, setAiReady] = useState(false);
+  const [thinking, setThinking] = useState(false);
+  const [aiErr, setAiErr] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([getConfig(), serverStatus()]).then(([cfg, st]) => { if (live) setAiReady(!!cfg && st.ai); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
 
   const boundary = useMemo(() => {
     if (!episodes || !events || !editions) return null;
@@ -97,6 +108,19 @@ function AskSheet({ c, onClose }: { c: Content; onClose: () => void }) {
 
   if (!boundary) return null;
   const prompt = buildPrompt(c, question, boundary.value, withNotes ? c.notes : undefined);
+
+  async function answerHere() {
+    if (!question.trim() || thinking) return;
+    setThinking(true); setAiErr('');
+    try {
+      const r = await askAI(prompt);
+      const t = now();
+      const id = newId();
+      await db.answers.add({ id, contentId: c.id, question: question.trim(), answer: r.answer.trim(), spoilerBoundary: boundary!.value, source: 'Gemini', createdAt: t, updatedAt: t });
+      onAnswered(id);
+      onClose();
+    } catch (e) { setAiErr((e as Error).message); } finally { setThinking(false); }
+  }
 
   async function go(target: 'copy' | 'chatgpt' | 'claude') {
     if (!question.trim()) return;
@@ -127,9 +151,15 @@ function AskSheet({ c, onClose }: { c: Content; onClose: () => void }) {
             Kendi notlarımı da ekle (notların yapay zekâ servisine gider)
           </label>
         )}
+        {aiReady && (
+          <button className="btn primary" onClick={answerHere} disabled={!question.trim() || thinking}>
+            {thinking ? 'Cevap hazırlanıyor…' : "Cultura'da cevapla"}
+          </button>
+        )}
+        {aiErr && <p className="small" role="alert" style={{ color: 'var(--danger)', margin: 0 }}>{aiErr}</p>}
         <div className="row">
-          <button className="btn primary" onClick={() => go('chatgpt')} disabled={!question.trim()}>ChatGPT'de aç</button>
-          <button className="btn primary" onClick={() => go('claude')} disabled={!question.trim()}>Claude'da aç</button>
+          <button className={'btn' + (aiReady ? '' : ' primary')} onClick={() => go('chatgpt')} disabled={!question.trim()}>ChatGPT'de aç</button>
+          <button className={'btn' + (aiReady ? '' : ' primary')} onClick={() => go('claude')} disabled={!question.trim()}>Claude'da aç</button>
           <button className="btn" onClick={() => go('copy')} disabled={!question.trim()}>Kopyala</button>
         </div>
         {copied && <p className="small" role="status" style={{ margin: 0 }}>{copied}</p>}

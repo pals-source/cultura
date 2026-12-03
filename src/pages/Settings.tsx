@@ -6,6 +6,7 @@ import { formatDate } from '../lib/text';
 import { applyTheme, type Theme } from '../lib/theme';
 import SyncCard from '../components/SyncCard';
 import TmdbCard from '../components/TmdbCard';
+import ServerCard from '../components/ServerCard';
 
 const LABELS: Record<string, string> = {
   contents: 'içerik', editions: 'kitap kopyası', quotes: 'alıntı', episodes: 'bölüm',
@@ -64,6 +65,8 @@ export default function Settings() {
       <SyncCard />
 
       <TmdbCard />
+
+      <ServerCard />
 
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Yedekleme</h2>

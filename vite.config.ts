@@ -29,7 +29,7 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { navigateFallback: 'index.html' },
+      workbox: { navigateFallback: 'index.html', importScripts: ['push-sw.js'], navigateFallbackDenylist: [/^\/api\//] },
     }),
   ],
   test: { environment: 'node', setupFiles: ['fake-indexeddb/auto'] },

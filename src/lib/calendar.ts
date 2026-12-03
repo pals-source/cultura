@@ -31,9 +31,8 @@ export function buildEvents(contents: Content[], subs: Subscription[], from: str
     let guard = 0;
     while (d && d <= endIso && guard++ < 2) {
       out.push({ date: d, kind: 'renewal', title: s.name, detail: `Üyelik yenileniyor${s.amount !== null ? ` · ${s.amount.toLocaleString('tr-TR')} ${s.currency}` : ''}` });
-      const nx = new Date(d + 'T12:00:00');
-      if (s.cadence === 'yearly') nx.setFullYear(nx.getFullYear() + 1); else nx.setMonth(nx.getMonth() + 1);
-      d = nx.toISOString().slice(0, 10);
+      const nx = new Date(d + 'T12:00:00'); nx.setDate(nx.getDate() + 1);
+      d = upcomingRenewal(s, nx);
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'tr'));

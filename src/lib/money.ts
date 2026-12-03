@@ -37,15 +37,15 @@ export function money(n: number, currency: string) {
 /** Yenileme tarihi geçmişse dönem dönem ileri alınmış bir sonraki tarih. */
 export function upcomingRenewal(s: Pick<Subscription, 'nextRenewal' | 'cadence'>, from = new Date()): string | undefined {
   if (!s.nextRenewal || s.cadence === 'free') return s.nextRenewal;
-  const d = new Date(s.nextRenewal + 'T00:00:00');
-  const start = new Date(from.toISOString().slice(0, 10) + 'T00:00:00');
-  let guard = 0;
-  while (d < start && guard++ < 600) {
-    if (s.cadence === 'yearly') d.setFullYear(d.getFullYear() + 1);
-    else d.setMonth(d.getMonth() + 1);
+  const today = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
+  const [y, m, day] = s.nextRenewal.split('-').map(Number);
+  const step = s.cadence === 'yearly' ? 12 : 1;
+  for (let k = 0; k < 600; k += step) {
+    const last = new Date(Date.UTC(y, m - 1 + k + 1, 0)).getUTCDate();
+    const d = new Date(Date.UTC(y, m - 1 + k, Math.min(day, last))).toISOString().slice(0, 10);
+    if (d >= today) return d;
   }
-  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return s.nextRenewal;
 }
 
 export function daysUntil(date: string, from = new Date()) {
