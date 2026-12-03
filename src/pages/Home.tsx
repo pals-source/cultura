@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import Title from '../components/Title';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AddSearch from '../components/AddSearch';
 import { Progress } from '../components/ui';
@@ -27,6 +27,12 @@ export default function Home() {
     return { contents, subs, events, lastBackup: lastBackup?.value as string | undefined, knowledgeCount };
   }, []);
   const air = useAirInfo(data?.contents);
+  const newEpCount = data ? data.contents.filter((c) => air.get(c.id)?.newEp).length : 0;
+  useEffect(() => {
+    const n = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    const total = newEpCount + dueCards;
+    if (total) n.setAppBadge?.(total).catch(() => {}); else n.clearAppBadge?.().catch(() => {});
+  }, [newEpCount, dueCards]);
   if (!data) return null;
 
   const newEps = data.contents.filter((c) => air.get(c.id)?.newEp);
@@ -67,6 +73,11 @@ export default function Home() {
       <button className="add-bar home-search" onClick={() => setAdding('all')}>
         <span aria-hidden>⌕</span><span className="muted">Kitap, film ya da dizi ekle…</span>
       </button>
+      <div className="quick-links">
+        <Link className="btn" to="/takvim">Takvim</Link>
+        <Link className="btn" to="/istatistik">İstatistik</Link>
+        <Link className="btn" to="/yol">Yol modu</Link>
+      </div>
 
       {!empty && sync.status === 'off' && (backupAge === null || backupAge > 14) && (
         <div className="card" style={{ borderColor: 'var(--accent)' }}>
@@ -85,7 +96,7 @@ export default function Home() {
 
       {(newEps.length > 0 || soon.length > 0) && (
         <div>
-          <h2>Diziler</h2>
+          <div className="spread"><h2>Diziler</h2><Link to="/takvim" className="small">Takvim ›</Link></div>
           <div className="card list">
             {newEps.map((c) => (
               <Link key={c.id} to={`/arsiv/${c.id}`} className="spread" style={{ textDecoration: 'none', color: 'inherit' }}>
@@ -118,7 +129,7 @@ export default function Home() {
 
       {renewals.length > 0 && (
         <div>
-          <h2>Yaklaşan yenilemeler</h2>
+          <div className="spread"><h2>Yaklaşan yenilemeler</h2><Link to="/takvim" className="small">Takvim ›</Link></div>
           <div className="card list">
             {renewals.map(({ s, date }) => (
               <div key={s.id} className="spread">

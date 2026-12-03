@@ -159,6 +159,8 @@ export interface Airing {
   status?: string; // Returning Series, Ended, Canceled, In Production…
   next?: AirEp;
   lastAired?: AirEp;
+  /** Sıradaki sezonda tarihi açıklanmış yaklaşan bölümler */
+  upcoming?: (AirEp & { name?: string })[];
   checkedAt: string;
 }
 

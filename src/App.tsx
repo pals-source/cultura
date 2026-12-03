@@ -5,6 +5,8 @@ import KnowledgePage from './pages/Knowledge';
 import Subscriptions from './pages/Subscriptions';
 import Settings from './pages/Settings';
 import Stats from './pages/Stats';
+import Calendar from './pages/Calendar';
+import RoadMode from './pages/RoadMode';
 
 const NAV = [
   { to: '/', label: 'Ana sayfa', icon: '⌂' },
@@ -34,6 +36,8 @@ export default function App() {
           <Route path="/uyelikler/*" element={<Subscriptions />} />
           <Route path="/ayarlar" element={<Settings />} />
           <Route path="/istatistik" element={<Stats />} />
+          <Route path="/takvim" element={<Calendar />} />
+          <Route path="/yol" element={<RoadMode />} />
         </Routes>
       </main>
     </div>

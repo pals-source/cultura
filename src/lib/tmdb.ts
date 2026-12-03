@@ -172,12 +172,20 @@ export async function refreshAiring(force = false) {
   const staleMs = 12 * 3600 * 1000;
   const rows = await db.contents.filter((c) =>
     c.type === 'series' && !!c.externalIds?.tmdb?.startsWith('tv/') && c.status !== 'dropped' &&
-    (force || !c.airing || (!ENDED.has(c.airing.status ?? '') && Date.now() - Date.parse(c.airing.checkedAt) > staleMs)),
+    (force || !c.airing || (!!c.airing.next && !c.airing.upcoming) || (!ENDED.has(c.airing.status ?? '') && Date.now() - Date.parse(c.airing.checkedAt) > staleMs)),
   ).limit(40).toArray();
   for (const c of rows) {
     try {
       const d = await getMediaDetails('tv', Number(c.externalIds!.tmdb!.split('/')[1]));
       for (const s of d.seasons) await addSeason(c.id, s.season, s.episodes); // yalnızca eksikleri ekler
+      if (d.airing?.next) {
+        try {
+          const se = await tmdb<{ episodes?: { air_date?: string; episode_number: number; season_number: number; name?: string }[] }>(`tv/${c.externalIds!.tmdb!.split('/')[1]}/season/${d.airing.next.season}`);
+          const todayIso = new Date().toISOString().slice(0, 10);
+          d.airing.upcoming = (se.episodes ?? []).filter((e) => e.air_date && e.air_date >= todayIso)
+            .map((e) => ({ date: e.air_date!, season: e.season_number, episode: e.episode_number, name: e.name })).slice(0, 20);
+        } catch { /* yalnızca sıradaki bölüm bilinir */ }
+      }
       const patch: Partial<typeof c> = { airing: d.airing };
       // Bitmiş sayılan dizide yeni bölüm çıktıysa tekrar "devam ediyor"a al
       if (c.status === 'completed' && d.airing?.lastAired && hasUnwatchedAired(await episodesState(c.id), d.airing.lastAired)) patch.status = 'in_progress';

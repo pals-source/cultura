@@ -80,6 +80,8 @@ export default function Settings() {
         {msg && <p className="small" role="status" style={{ color: msg.ok ? 'var(--primary)' : 'var(--danger)' }}>{msg.text}</p>}
       </div>
 
+      <BadgeCard />
+
       <div className="card small">
         <h2 style={{ marginTop: 0 }}>Veri</h2>
         {stats && <p style={{ marginTop: 0 }}>{stats.contents} içerik · {stats.subscriptions} üyelik · {stats.knowledge} bilgi notu</p>}
@@ -94,5 +96,20 @@ export default function Settings() {
       </div>
       <p className="small muted">Cultura {__APP_VERSION__}</p>
     </section>
+  );
+}
+
+function BadgeCard() {
+  const supported = typeof Notification !== 'undefined' && 'setAppBadge' in navigator;
+  const [perm, setPerm] = useState(() => (typeof Notification !== 'undefined' ? Notification.permission : 'denied'));
+  if (!supported) return null;
+  return (
+    <div className="card small">
+      <h2 style={{ marginTop: 0 }}>Ana ekran rozeti</h2>
+      <p style={{ marginTop: 0 }} className="muted">Uygulama ikonunda yeni çıkan bölüm ve bekleyen bilgi kartı sayısını gösterir. iPhone'da bunun için bildirim izni gerekir; uygulama bildirim göndermez.</p>
+      {perm === 'granted' ? <b>Açık ✓</b> : perm === 'denied' ? <span>İzin kapalı. Ayarlar → Bildirimler → Cultura'dan açabilirsin.</span> : (
+        <button className="btn primary" onClick={async () => setPerm(await Notification.requestPermission())}>Rozeti aç</button>
+      )}
+    </div>
   );
 }
