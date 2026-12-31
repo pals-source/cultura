@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState, type FormEvent } from 'react';
-import { confirmDelete, Field, numOrUndef, Sheet } from '../components/ui';
+import { confirmDelete, Field, IconButton, numOrUndef, PageHeader, Sheet } from '../components/ui';
 import { db, newId, now } from '../db/db';
 import { CADENCES, SUB_STATUSES, type Cadence, type Subscription, type SubStatus } from '../db/types';
 import { daysUntil, money, monthly, summarize, upcomingRenewal } from '../lib/money';
@@ -19,7 +19,7 @@ export default function Subscriptions() {
 
   return (
     <section className="stack">
-      <h1>Üyelikler</h1>
+      <PageHeader title="Üyelikler" back={{ to: '/', label: 'Bugün' }} actions={<IconButton icon="plus" label="Yeni üyelik" onClick={() => setEditing('new')} />} />
       <div className="card">
         <div className="muted small">Aylık toplam (aktif)</div>
         {Object.keys(sum.byCurrency).length === 0 ? (
@@ -45,7 +45,7 @@ export default function Subscriptions() {
             const next = s.status === 'active' ? upcomingRenewal(s) : undefined;
             const days = next ? daysUntil(next) : undefined;
             return (
-              <button key={s.id} className="card item" style={{ textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer', opacity: s.status === 'active' ? 1 : .65 }}
+              <button key={s.id} className="card item" style={{ border: 0, textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer', opacity: s.status === 'active' ? 1 : .65 }}
                 onClick={() => setEditing(s)}>
                 <div className="spread">
                   <span className="item-title">{s.name}</span>
@@ -67,7 +67,6 @@ export default function Subscriptions() {
           })}
         </div>
       )}
-      <button className="fab" aria-label="Yeni üyelik" onClick={() => setEditing('new')}>+</button>
       {editing && <SubForm initial={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     </section>
   );
@@ -137,7 +136,7 @@ function SubForm({ initial, onClose }: { initial?: Subscription; onClose: () => 
         <Field label="Bağlantı" wide><input type="url" value={f.url} onChange={set('url')} placeholder="https://" /></Field>
         <div className="field wide row">
           <button className="btn primary">Kaydet</button>
-          {initial?.url && <a className="btn" href={initial.url} target="_blank" rel="noreferrer">Siteyi aç ↗</a>}
+          {initial?.url && <a className="btn" href={initial.url} target="_blank" rel="noreferrer">Siteyi aç</a>}
           {initial && (
             <button type="button" className="btn danger" onClick={async () => {
               if (confirmDelete(`“${initial.name}” üyeliği`)) { await db.subscriptions.delete(initial.id); onClose(); }

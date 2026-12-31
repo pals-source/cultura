@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { IconButton, PageHeader, Segmented } from '../components/ui';
 import { db } from '../db/db';
 import { buildEvents, toIcs, type CalEvent } from '../lib/calendar';
 import { localDate } from '../lib/discover';
@@ -38,16 +39,8 @@ export default function Calendar() {
 
   return (
     <section className="stack">
-      <Link to="/" className="back">‹ Ana sayfa</Link>
-      <div className="spread">
-        <h1 style={{ margin: 0 }}>Takvim</h1>
-        {all.length > 0 && <button className="btn" onClick={exportIcs}>Takvime ekle</button>}
-      </div>
-      <div className="chips">
-        {([['all', 'Tümü'], ['tv', 'Diziler'], ['renewal', 'Üyelikler']] as const).map(([k, l]) => (
-          <button key={k} className={'chip' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{l}</button>
-        ))}
-      </div>
+      <PageHeader title="Takvim" back={{ to: '/', label: 'Bugün' }} actions={all.length > 0 && <IconButton icon="share" label="Telefonun takvimine ekle" onClick={exportIcs} />} />
+      <Segmented label="Göster" value={kind} onChange={setKind} options={{ all: 'Tümü', tv: 'Diziler', renewal: 'Üyelikler' }} />
       {refreshing && <p className="small muted" style={{ margin: 0 }}>Yayın tarihleri güncelleniyor…</p>}
       {events.length === 0 ? (
         <div className="card empty">
@@ -72,7 +65,7 @@ export default function Calendar() {
           </div>
         ))
       )}
-      <p className="small muted">“Takvime ekle”, listedeki tarihleri telefonunun Takvim uygulamasına bir kez aktarır; sonradan değişen tarihler için tekrar eklemen gerekir.</p>
+      <p className="small muted">Sağ üstteki paylaş düğmesi, listedeki tarihleri telefonunun Takvim uygulamasına bir kez aktarır; sonradan değişen tarihler için tekrar eklemen gerekir.</p>
     </section>
   );
 }

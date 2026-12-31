@@ -2,15 +2,16 @@ import type { BookEdition, Content, Episode } from '../db/types';
 import { CONTENT_TYPES } from '../db/types';
 import { epLabel } from '../db/content';
 
-export type AskKind = 'summary' | 'characters' | 'ending' | 'ideas' | 'recommend' | 'free';
+export type AskKind = 'summary' | 'explain' | 'characters' | 'ending' | 'ideas' | 'recommend' | 'free';
 
 export const ASK_KINDS: Record<AskKind, { label: string; types?: Content['type'][]; text: (c: Content) => string }> = {
-  summary: { label: 'Özet', text: (c) => c.type === 'series' ? 'İzlediğim son bölümün kısa bir özetini çıkarır mısın? Önceki bölümlerle bağlantısını da hatırlat.' : 'Şu ana kadarki kısmın kısa bir özetini çıkarır mısın?' },
-  characters: { label: 'Karakterler', types: ['book', 'film', 'series'], text: () => 'Ana karakterleri ve aralarındaki ilişkileri kısaca anlatır mısın?' },
-  ending: { label: 'Final açıklaması', types: ['film', 'series', 'book', 'documentary'], text: () => 'Finali ve olası yorumlarını açıklar mısın? Farklı yorumları ayrı ayrı belirt.' },
+  explain: { label: 'Anlamadığım bir yer var', text: () => '' },
+  summary: { label: 'Özetle', text: (c) => c.status === 'completed' ? 'Baştan sona kısa bir özetini çıkarır mısın?' : c.status === 'planned' ? 'Spoiler vermeden konusunu ve neden ilgi çekici olduğunu kısaca anlatır mısın?' : c.type === 'series' ? 'Kaldığım yere kadar olanları kısaca özetler misin? Son izlediğim bölümü ayrıca hatırlat.' : 'Kaldığım yere kadar olanları kısaca özetler misin?' },
+  characters: { label: 'Kim kimdi?', types: ['book', 'film', 'series'], text: () => 'Ana karakterleri ve aralarındaki ilişkileri kısaca anlatır mısın?' },
+  ending: { label: 'Finali açıkla', types: ['film', 'series', 'book', 'documentary'], text: () => 'Finali ve olası yorumlarını açıklar mısın? Farklı yorumları ayrı ayrı belirt.' },
   ideas: { label: 'Ana fikirler', types: ['book', 'article', 'podcast', 'documentary'], text: () => 'Ana fikirlerini ve önemli kavramlarını madde madde çıkarır mısın?' },
-  recommend: { label: 'Benzer öneriler', text: (c) => `Bunu sevdiysem başka ne ${c.type === 'book' ? 'okuyabilirim' : 'izleyebilirim'}? Kısa gerekçeleriyle 5 öneri ver.` },
-  free: { label: 'Serbest soru', text: () => '' },
+  recommend: { label: 'Bunun gibi başka ne var?', text: (c) => `Bunu sevdiysem başka ne ${c.type === 'book' ? 'okuyabilirim' : 'izleyebilirim'}? Kısa gerekçeleriyle 5 öneri ver.` },
+  free: { label: 'Başka bir şey sor', text: () => '' },
 };
 
 /** Spoiler sınırı: kullanıcının içerikte nereye kadar geldiği. undefined = sınır yok (tamamlandı). */
@@ -58,3 +59,29 @@ export function buildPrompt(c: Content, question: string, boundary: string | und
 
 export const chatgptUrl = (p: string) => `https://chatgpt.com/?q=${encodeURIComponent(p)}`;
 export const claudeUrl = (p: string) => `https://claude.ai/new?q=${encodeURIComponent(p)}`;
+
+/** İçeriğin türüne ve nereye kadar gelindiğine uygun sorular. Bitmemiş içerikte final sorulmaz. */
+export function kindsFor(c: Content): AskKind[] {
+  const order: AskKind[] = ['explain', 'summary', 'characters', 'ideas', 'ending', 'recommend', 'free'];
+  return order.filter((k) => (!ASK_KINDS[k].types || ASK_KINDS[k].types.includes(c.type))
+    && !(k === 'ending' && c.status !== 'completed') && !(c.status === 'planned' && (k === 'explain' || k === 'characters')));
+}
+
+export function summaryLabel(c: Content) {
+  return c.status === 'completed' ? 'Baştan sona özetle' : c.status === 'planned' ? 'Spoilersız tanıt' : 'Kaldığım yere kadar özetle';
+}
+
+/** "Anlamadığım yer" sorusunu, yeri belliyse onunla birlikte kurar. */
+export function explainQuestion(text: string, where?: string) {
+  return `${where ? `${where}: ` : ''}Şunu anlamadım: ${text.trim()}\nNe olduğunu ve neden önemli olduğunu basitçe açıklar mısın?`;
+}
+
+/** Spoiler sınırının kullanıcıya gösterilen hâli. */
+export function boundaryNote(c: Content, b: string | undefined): string {
+  if (b === undefined) return 'Bunu bitirdiğin için cevap sonunu da anlatabilir.';
+  if (c.type === 'series') {
+    const m = b.match(/^S(\d+)B(\d+)$/);
+    return m ? `${Number(m[1])}. sezon ${Number(m[2])}. bölümden sonrasını anlatmaması istenir.` : 'Henüz izlemediğin için yalnızca konusundan söz etmesi istenir.';
+  }
+  return b === '%0' ? 'Henüz başlamadığın için olayları açık etmemesi istenir.' : `Kaldığın yerden (${b.replace('. sayfa', ' sayfa')}) sonrasını anlatmaması istenir.`;
+}

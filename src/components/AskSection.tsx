@@ -1,176 +1,195 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
-
-import { spoilerBoundary } from '../db/content';
+import { Link } from 'react-router-dom';
+import { sortEpisodes, spoilerBoundary } from '../db/content';
 import { db, newId, now } from '../db/db';
-import { CONTENT_TYPES, type Content } from '../db/types';
-import { ASK_KINDS, boundaryOf, boundarySentence, buildPrompt, chatgptUrl, claudeUrl, type AskKind } from '../lib/ask';
-import { askAI, serverStatus } from '../lib/server';
-import { getConfig } from '../lib/sync';
+import { CONTENT_TYPES, type Answer, type Content } from '../db/types';
+import { ASK_KINDS, boundaryOf, boundaryNote, buildPrompt, chatgptUrl, claudeUrl, explainQuestion, kindsFor, summaryLabel, type AskKind } from '../lib/ask';
+import { aiReady, askAI } from '../lib/server';
 import { formatDate } from '../lib/text';
-import { confirmDelete, Sheet } from './ui';
+import type { IconName } from './Icon';
+import Icon from './Icon';
+import { confirmDelete, Row, Section, Sheet } from './ui';
 
 interface Draft { question: string; boundary?: string; prompt: string; at: string }
 const draftKey = (id: string) => `cultura.ask.${id}`;
 const loadDraft = (id: string): Draft | null => { try { return JSON.parse(localStorage.getItem(draftKey(id)) ?? 'null'); } catch { return null; } };
 const saveDraft = (id: string, d: Draft | null) => { try { if (d) localStorage.setItem(draftKey(id), JSON.stringify(d)); else localStorage.removeItem(draftKey(id)); } catch { /* ignore */ } };
 
+const LOOK: Record<AskKind, { icon: IconName; tone: string; sub?: string }> = {
+  explain: { icon: 'question', tone: 'orange', sub: 'Bir sahneyi, cümleyi ya da kavramı sor' },
+  summary: { icon: 'text', tone: 'blue' },
+  characters: { icon: 'people', tone: 'purple' },
+  ideas: { icon: 'bulb', tone: 'green' },
+  ending: { icon: 'flag', tone: 'red' },
+  recommend: { icon: 'spark', tone: 'purple' },
+  free: { icon: 'more', tone: 'gray' },
+};
+
+async function toCard(c: Content, a: { question: string; answer: string }) {
+  const t = now();
+  const q = `${c.title}: ${a.question}`;
+  await db.knowledge.add({
+    id: newId(), title: q.length > 80 ? q.slice(0, 77) + '…' : q, category: 'Diğer', question: q, answer: a.answer, sources: [],
+    tags: [CONTENT_TYPES[c.type].toLocaleLowerCase('tr'), c.title], relatedContentIds: [c.id], createdAt: t, updatedAt: t,
+  });
+}
+
 export default function AskSection({ c }: { c: Content }) {
   const answers = useLiveQuery(() => db.answers.where('contentId').equals(c.id).reverse().sortBy('createdAt'), [c.id]) ?? [];
-  const [asking, setAsking] = useState(false);
+  const [kind, setKind] = useState<AskKind | null>(null);
   const [draft, setDraft] = useState<Draft | null>(() => loadDraft(c.id));
-  const [open, setOpen] = useState<string | null>(null);
-  const [flash, setFlash] = useState('');
-
-  useEffect(() => { setDraft(loadDraft(c.id)); }, [c.id, asking]);
-
-  async function toCard(a: { id: string; question: string; answer: string }) {
-    const t = now();
-    const id = newId();
-    const q = `${c.title}: ${a.question}`;
-    await db.knowledge.add({
-      id, title: q.length > 80 ? q.slice(0, 77) + '…' : q, category: 'Diğer',
-      question: q, answer: a.answer, sources: [], tags: [CONTENT_TYPES[c.type].toLocaleLowerCase('tr'), c.title],
-      relatedContentIds: [c.id], createdAt: t, updatedAt: t,
-    });
-    setFlash('Bilgi kartı olarak eklendi. Bilgi → Kartlar bölümünde tekrar edebilirsin.');
-    setTimeout(() => setFlash(''), 4000);
-  }
+  const [read, setRead] = useState<Answer | null>(null);
 
   return (
-    <div className="card">
-      <div className="spread">
-        <h2 style={{ margin: 0 }}>Sorular ve cevaplar</h2>
-        <button className="btn primary" onClick={() => setAsking(true)}>Soru sor</button>
+    <Section title="Özetle ve açıkla" sub={c.status === 'completed' ? undefined : 'Cevaplar kaldığın yerden sonrasını açık etmeyecek biçimde istenir'}>
+      <div className="group">
+        {kindsFor(c).map((k) => <Row key={k} icon={LOOK[k].icon} tone={LOOK[k].tone} title={k === 'summary' ? summaryLabel(c) : ASK_KINDS[k].label} sub={LOOK[k].sub} onClick={() => setKind(k)} />)}
       </div>
-      {draft && !asking && (
-        <div className="lookup" style={{ marginTop: 10 }}>
-          <div className="small"><b>Bekleyen soru:</b> {draft.question}</div>
+      {draft && !kind && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <h3>Cevabı aldın mı?</h3>
+          <p className="muted small" style={{ margin: '2px 0 10px', whiteSpace: 'pre-wrap' }}>{draft.question}</p>
           <SaveAnswer contentId={c.id} draft={draft} onDone={() => { saveDraft(c.id, null); setDraft(null); }} />
         </div>
       )}
-      {flash && <p className="small" role="status" style={{ color: 'var(--primary)' }}>{flash}</p>}
-      {answers.length === 0 && !draft && (
-        <p className="small muted" style={{ marginBottom: 0 }}>
-          Spoiler sınırını koruyan hazır bir soru oluştur, ChatGPT ya da Claude'a yapıştır, cevabı buraya kaydet.
-        </p>
-      )}
-      {answers.map((a) => (
-        <div key={a.id} style={{ borderTop: '1px solid var(--border)', marginTop: 10, paddingTop: 10 }}>
-          <button onClick={() => setOpen(open === a.id ? null : a.id)} aria-expanded={open === a.id}
-            style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}>
-            <b>{a.question}</b>
-            <span className="row small muted" style={{ marginTop: 2 }}>
-              <span className="badge">{a.spoilerBoundary ? `Sınır: ${a.spoilerBoundary}` : 'Sınırsız'}</span>
-              {a.source && <span>{a.source}</span>}<span>· {formatDate(a.createdAt)}</span>
-            </span>
-          </button>
-          {open === a.id && (
-            <>
-              <p style={{ whiteSpace: 'pre-wrap', margin: '8px 0' }}>{a.answer}</p>
-              <div className="row">
-                <button className="btn" onClick={() => toCard(a)}>Bilgi kartı yap</button>
-                <button className="btn danger" onClick={() => confirmDelete('Bu cevap') && db.answers.delete(a.id)}>Sil</button>
-              </div>
-            </>
-          )}
+      {answers.length > 0 && (
+        <div className="group" style={{ marginTop: 16 }}>
+          {answers.map((a) => <Row key={a.id} title={<span className="clamp2">{a.question}</span>} sub={[a.source, formatDate(a.createdAt)].filter(Boolean).join(' · ')} onClick={() => setRead(a)} />)}
         </div>
-      ))}
-      {asking && <AskSheet c={c} onClose={() => setAsking(false)} onAnswered={(id) => { setOpen(id ?? null); setFlash('Cevap kaydedildi.'); setTimeout(() => setFlash(''), 3000); }} />}
+      )}
+      {read && (
+        <Sheet title="Kayıtlı cevap" onClose={() => setRead(null)}>
+          <AnswerView c={c} a={read} />
+          <p className="source" style={{ margin: '12px 0' }}>{read.spoilerBoundary ? `${read.spoilerBoundary} sınırına göre soruldu.` : 'Spoiler sınırı olmadan soruldu.'}</p>
+          <button className="btn danger" onClick={async () => { if (confirmDelete('Bu cevap')) { await db.answers.delete(read.id); setRead(null); } }}>Cevabı sil</button>
+        </Sheet>
+      )}
+      {kind && <AskSheet c={c} kind={kind} onClose={() => { setKind(null); setDraft(loadDraft(c.id)); }} />}
+    </Section>
+  );
+}
+
+function AnswerView({ c, a }: { c: Content; a: { question: string; answer: string } }) {
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className="answer">
+      <p className="answer-q">{a.question}</p>
+      <p className="prose">{a.answer}</p>
+      <button className="link" disabled={saved} onClick={async () => { await toCard(c, a); setSaved(true); }}>{saved ? 'Bilgi kartlarına eklendi' : 'Bilgi kartı yap'}</button>
     </div>
   );
 }
 
-function AskSheet({ c, onClose, onAnswered }: { c: Content; onClose: () => void; onAnswered: (id?: string) => void }) {
+function AskSheet({ c, kind, onClose }: { c: Content; kind: AskKind; onClose: () => void }) {
   const episodes = useLiveQuery(() => db.episodes.where('contentId').equals(c.id).toArray(), [c.id]);
   const events = useLiveQuery(() => db.watchEvents.where('contentId').equals(c.id).toArray(), [c.id]);
   const editions = useLiveQuery(() => db.editions.where('contentId').equals(c.id).toArray(), [c.id]);
-  const kinds = (Object.keys(ASK_KINDS) as AskKind[]).filter((k) => !ASK_KINDS[k].types || ASK_KINDS[k].types!.includes(c.type));
-  const [kind, setKind] = useState<AskKind>(kinds[0]);
-  const [question, setQuestion] = useState(() => ASK_KINDS[kinds[0]].text(c));
+  const writing = kind === 'explain' || kind === 'free';
+  const [text, setText] = useState('');
+  const [ep, setEp] = useState('');
+  const [page, setPage] = useState('');
   const [withNotes, setWithNotes] = useState(false);
-  const [copied, setCopied] = useState('');
-  const [aiReady, setAiReady] = useState(false);
+  const [ai, setAi] = useState<boolean | null>(null);
   const [thinking, setThinking] = useState(false);
-  const [aiErr, setAiErr] = useState('');
+  const [err, setErr] = useState('');
+  const [copied, setCopied] = useState('');
+  const [talk, setTalk] = useState<{ question: string; answer: string }[]>([]);
 
-  useEffect(() => {
-    let live = true;
-    Promise.all([getConfig(), serverStatus()]).then(([cfg, st]) => { if (live) setAiReady(!!cfg && st.ai); }).catch(() => {});
-    return () => { live = false; };
-  }, []);
-
-  const boundary = useMemo(() => {
+  const ctx = useMemo(() => {
     if (!episodes || !events || !editions) return null;
-    const watched = new Set(events.map((e) => e.episodeId));
-    return { value: boundaryOf(c, { boundary: spoilerBoundary(episodes, watched), editions }) };
+    const ids = new Set(events.map((e) => e.episodeId));
+    const boundary = boundaryOf(c, { boundary: spoilerBoundary(episodes, ids), editions });
+    return { boundary, seen: sortEpisodes(episodes.filter((e) => ids.has(e.id))).reverse() };
   }, [c, episodes, events, editions]);
 
-  if (!boundary) return null;
-  const prompt = buildPrompt(c, question, boundary.value, withNotes ? c.notes : undefined);
+  useEffect(() => { let live = true; aiReady().then((r) => { if (live) setAi(r); }).catch(() => { if (live) setAi(false); }); return () => { live = false; }; }, []);
 
-  async function answerHere() {
-    if (!question.trim() || thinking) return;
-    setThinking(true); setAiErr('');
-    try {
-      const r = await askAI(prompt);
-      const t = now();
-      const id = newId();
-      await db.answers.add({ id, contentId: c.id, question: question.trim(), answer: r.answer.trim(), spoilerBoundary: boundary!.value, source: /gemini/i.test(r.model) ? 'Gemini' : r.model, createdAt: t, updatedAt: t });
-      onAnswered(id);
-      onClose();
-    } catch (e) { setAiErr((e as Error).message); } finally { setThinking(false); }
+  const where = ep || (page.trim() ? `${page.trim()}. sayfa` : '');
+  /** Ekranda ve kayıtta görünen kısa soru */
+  const label = kind === 'explain' ? [where, text.trim()].filter(Boolean).join(': ') : kind === 'free' ? text.trim() : kind === 'summary' ? summaryLabel(c) : ASK_KINDS[kind].label;
+  const question = kind === 'explain' ? (text.trim() ? explainQuestion(text, where) : '') : kind === 'free' ? text.trim() : ASK_KINDS[kind].text(c);
+
+  function promptFor(q: string) {
+    const before = talk.slice(-2).map((t) => `Soru: ${t.question}\nCevap: ${t.answer}`).join('\n\n');
+    return buildPrompt(c, q, ctx!.boundary, withNotes ? c.notes : undefined) + (before ? `\n\nBu konuda daha önce konuştuklarımız:\n${before.slice(-6000)}` : '');
   }
+
+  async function ask(q: string, shown = q) {
+    if (!q || thinking || !ctx) return;
+    setThinking(true); setErr('');
+    try {
+      const r = await askAI(promptFor(q));
+      const t = now();
+      await db.answers.add({ id: newId(), contentId: c.id, question: shown, answer: r.answer.trim(), spoilerBoundary: ctx.boundary, source: /gemini/i.test(r.model) ? 'Gemini' : r.model, createdAt: t, updatedAt: t });
+      setTalk((x) => [...x, { question: shown, answer: r.answer.trim() }]);
+      setText('');
+    } catch (e) { setErr((e as Error).message); } finally { setThinking(false); }
+  }
+
+  // Hazır sorularda yazacak bir şey yok; dokununca cevap gelmeye başlar
+  const auto = !writing && ai === true && !!ctx;
+  useEffect(() => { if (auto) ask(question, label); }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function go(target: 'copy' | 'chatgpt' | 'claude') {
-    if (!question.trim()) return;
-    saveDraft(c.id, { question: question.trim(), boundary: boundary!.value, prompt, at: now() });
-    let ok = false;
-    try { await navigator.clipboard.writeText(prompt); ok = true; } catch { /* ignore */ }
-    if (target === 'copy') { setCopied(ok ? 'Kopyalandı. İstediğin yapay zekâya yapıştır, cevabı buraya kaydet.' : 'Kopyalanamadı; aşağıdaki metni elle seç.'); return; }
-    window.open(target === 'chatgpt' ? chatgptUrl(prompt) : claudeUrl(prompt), '_blank', 'noopener');
-    onClose();
+    if (!question || !ctx) return;
+    const prompt = promptFor(question);
+    saveDraft(c.id, { question: label, boundary: ctx.boundary, prompt, at: now() });
+    if (target !== 'copy') { window.open(target === 'chatgpt' ? chatgptUrl(prompt) : claudeUrl(prompt), '_blank', 'noopener'); onClose(); return; }
+    try { await navigator.clipboard.writeText(prompt); setCopied('Kopyalandı. Cevabı bu sayfaya dönüp kaydedebilirsin.'); } catch { setCopied('Kopyalanamadı.'); }
   }
 
+  const title = kind === 'summary' ? summaryLabel(c) : kind === 'explain' ? 'Neyi anlamadın?' : ASK_KINDS[kind].label;
   return (
-    <Sheet title="Soru sor" onClose={onClose}>
-      <div className="stack">
-        <div className="chips">
-          {kinds.map((k) => (
-            <button key={k} type="button" className={'chip' + (kind === k ? ' on' : '')}
-              onClick={() => { setKind(k); setQuestion(ASK_KINDS[k].text(c)); }}>{ASK_KINDS[k].label}</button>
-          ))}
+    <Sheet title={title} onClose={onClose} className={writing || talk.length ? 'tall' : ''}>
+      {!ctx || ai === null ? <div className="thinking"><span className="spin" />Hazırlanıyor…</div> : (
+        <div className="stack">
+          {talk.map((t, i) => <AnswerView key={i} c={c} a={t} />)}
+          {thinking && <div className="thinking" role="status"><span className="spin" />Cevap hazırlanıyor…</div>}
+          {err && <div className="card"><p className="error" role="alert">{err}</p>{!writing && <button className="link" onClick={() => ask(question, label)}>Yeniden dene</button>}</div>}
+
+          {talk.length > 0 && !thinking && (
+            <div className="row">
+              <button className="btn" onClick={() => ask('Bunu daha basit, günlük bir dille anlatır mısın?', 'Daha basit anlat')}>Daha basit anlat</button>
+              <button className="btn" onClick={() => ask('Biraz daha ayrıntı verir misin?', 'Daha ayrıntılı')}>Daha ayrıntılı</button>
+            </div>
+          )}
+
+          {writing && !thinking && (
+            <>
+              <textarea value={text} onChange={(e) => setText(e.target.value)} autoFocus={!talk.length} aria-label="Soru"
+                placeholder={kind === 'free' ? 'Sorunu yaz' : c.type === 'book' ? 'Anlamadığın cümleyi yapıştır ya da kavramı yaz' : 'Örn. Son sahnede neden geri döndü?'} />
+              {kind === 'explain' && c.type === 'series' && ctx.seen.length > 0 && (
+                <select value={ep} onChange={(e) => setEp(e.target.value)} aria-label="Hangi bölüm">
+                  <option value="">Hangi bölümde? (isteğe bağlı)</option>
+                  {ctx.seen.map((e) => <option key={e.id}>{e.season}. sezon {e.number}. bölüm</option>)}
+                </select>
+              )}
+              {kind === 'explain' && c.type === 'book' && <input inputMode="numeric" value={page} onChange={(e) => setPage(e.target.value)} placeholder="Kaçıncı sayfada? (isteğe bağlı)" aria-label="Sayfa" />}
+            </>
+          )}
+          {ai && writing && !thinking && <button className="btn primary block" disabled={!question} onClick={() => ask(question, label)}>{kind === 'explain' ? 'Açıkla' : 'Sor'}</button>}
+          {!ai && (
+            <>
+              {!writing && <div className="card"><p className="prose">{question}</p></div>}
+              <div style={{ display: 'grid', gap: 8 }}>
+                <button className="btn primary block" onClick={() => go('chatgpt')} disabled={!question}>ChatGPT'ye sor</button>
+                <button className="btn block" onClick={() => go('claude')} disabled={!question}>Claude'a sor</button>
+                <button className="link" onClick={() => go('copy')} disabled={!question}>Soruyu kopyala</button>
+              </div>
+              {copied && <p className="small" role="status" style={{ margin: 0 }}>{copied}</p>}
+              <p className="small muted" style={{ margin: 0 }}>Cevabı doğrudan burada görmek için <Link to="/ayarlar" onClick={onClose}>yapay zekâyı aç</Link>. Ücretsiz, bir kez yapılıyor.</p>
+            </>
+          )}
+          <p className="limit"><Icon name="flag" size={17} /><span>{boundaryNote(c, ctx.boundary)}</span></p>
+          {c.notes && writing && (
+            <label className="row small" style={{ flexWrap: 'nowrap' }}>
+              <input type="checkbox" checked={withNotes} onChange={(e) => setWithNotes(e.target.checked)} />Kendi notlarımı da gönder
+            </label>
+          )}
+          {talk.length > 0 && <p className="source">Yapay zekâ yanılabilir. Cevaplar bu sayfada saklandı.</p>}
         </div>
-        <textarea value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Sorunu yaz…" autoFocus={kind === 'free'} aria-label="Soru" />
-        <div className="card small" style={{ background: 'var(--surface-2)' }}>
-          <b>Spoiler sınırı:</b> {boundarySentence(c, boundary.value)}
-        </div>
-        {c.notes && (
-          <label className="row small" style={{ flexWrap: 'nowrap' }}>
-            <input type="checkbox" checked={withNotes} onChange={(e) => setWithNotes(e.target.checked)} />
-            Kendi notlarımı da ekle (notların yapay zekâ servisine gider)
-          </label>
-        )}
-        {aiReady && (
-          <button className="btn primary" onClick={answerHere} disabled={!question.trim() || thinking}>
-            {thinking ? 'Cevap hazırlanıyor…' : "Cultura'da cevapla"}
-          </button>
-        )}
-        {aiErr && <p className="small" role="alert" style={{ color: 'var(--danger)', margin: 0 }}>{aiErr}</p>}
-        <div className="row">
-          <button className={'btn' + (aiReady ? '' : ' primary')} onClick={() => go('chatgpt')} disabled={!question.trim()}>ChatGPT'de aç</button>
-          <button className={'btn' + (aiReady ? '' : ' primary')} onClick={() => go('claude')} disabled={!question.trim()}>Claude'da aç</button>
-          <button className="btn" onClick={() => go('copy')} disabled={!question.trim()}>Kopyala</button>
-        </div>
-        {copied && <p className="small" role="status" style={{ margin: 0 }}>{copied}</p>}
-        <details>
-          <summary className="small muted">Gönderilecek metni gör</summary>
-          <pre className="prompt">{prompt}</pre>
-        </details>
-        <p className="small muted" style={{ margin: 0 }}>
-          Cevabı aldıktan sonra bu içeriğin sayfasına dön; “Bekleyen soru” kutusuna yapıştırıp kaydedebilirsin.
-        </p>
-      </div>
+      )}
     </Sheet>
   );
 }
@@ -179,7 +198,7 @@ function SaveAnswer({ contentId, draft, onDone }: { contentId: string; draft: Dr
   const [answer, setAnswer] = useState('');
   const [source, setSource] = useState('ChatGPT');
   return (
-    <form className="stack" style={{ marginTop: 8 }} onSubmit={async (e) => {
+    <form className="stack" onSubmit={async (e) => {
       e.preventDefault();
       if (!answer.trim()) return;
       const t = now();
@@ -188,11 +207,11 @@ function SaveAnswer({ contentId, draft, onDone }: { contentId: string; draft: Dr
     }}>
       <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Gelen cevabı buraya yapıştır" aria-label="Cevap" />
       <div className="row">
-        <select style={{ width: 'auto' }} value={source} onChange={(e) => setSource(e.target.value)} aria-label="Kaynak">
+        <select className="pill-select" value={source} onChange={(e) => setSource(e.target.value)} aria-label="Kaynak">
           {['ChatGPT', 'Claude', 'Gemini', 'Diğer'].map((s) => <option key={s}>{s}</option>)}
         </select>
-        <button className="btn primary" disabled={!answer.trim()}>Cevabı kaydet</button>
-        <button type="button" className="btn ghost" onClick={() => confirmDelete('Bekleyen soru') && onDone()}>Vazgeç</button>
+        <button className="btn primary" disabled={!answer.trim()}>Kaydet</button>
+        <button type="button" className="btn ghost" onClick={onDone}>Vazgeç</button>
       </div>
     </form>
   );

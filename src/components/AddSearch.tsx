@@ -8,8 +8,11 @@ import { cleanIsbn, searchBooks, type BookHit } from '../lib/books';
 import { matches } from '../lib/text';
 import { getMediaDetails, getTmdbKey, searchMedia, type MediaHit } from '../lib/tmdb';
 import ContentForm from './ContentForm';
+import FromPost from './FromPost';
+import Icon from './Icon';
 import Scanner from './Scanner';
 import Title from './Title';
+import { Poster, Row } from './ui';
 
 type Filter = '' | 'book' | 'film' | 'series';
 const FILTERS: Record<Exclude<Filter, ''>, string> = { book: 'Kitap', film: 'Film', series: 'Dizi' };
@@ -32,6 +35,7 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
     initialType && !['book', 'film', 'series'].includes(initialType) ? { type: initialType, title: '' } : null,
   );
   const [scan, setScan] = useState(false);
+  const [post, setPost] = useState(false);
   const local = useLiveQuery(() => db.contents.toArray(), []) ?? [];
 
   useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); input.current?.focus(); getTmdbKey().then((k) => setHasTmdb(!!k)); }, []);
@@ -94,26 +98,22 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
   const inArchive = q.trim().length >= 2 ? local.filter((c) => matches(q, c.title, c.originalTitle, c.creator)).slice(0, 3) : [];
 
   return (
-    <dialog ref={ref} className="sheet add" onCancel={(e) => { e.preventDefault(); onClose(); }}>
-      <div className="add-head">
-        <div className="add-bar">
-          <span aria-hidden>⌕</span>
+    <dialog ref={ref} className="sheet tall" onCancel={(e) => { e.preventDefault(); onClose(); }}>
+      <div className="sheet-head" style={{ paddingLeft: 16, touchAction: 'auto' }}>
+        <label className="searchfield" style={{ flex: 1 }}>
+          <Icon name="search" size={19} />
           <input ref={input} type="search" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search"
-            placeholder="Kitap, film ya da dizi ara…" aria-label="Eklemek için ara" autoFocus autoComplete="off" />
-          {busy && <span className="spin" aria-label="Aranıyor" />}
-        </div>
-        <button className="btn ghost" onClick={onClose}>Vazgeç</button>
+            placeholder="Kitap, film ya da dizi" aria-label="Eklemek için ara" autoFocus autoComplete="off" />
+          {busy && <span className="spin" role="status" aria-label="Aranıyor" />}
+        </label>
+        <button className="link" onClick={onClose}>Vazgeç</button>
       </div>
-      <div className="add-body">
+      <div className="sheet-body">
         <div className="chips">
           <button className={'chip' + (filter === '' ? ' on' : '')} onClick={() => setFilter('')}>Tümü</button>
           {(Object.keys(FILTERS) as Exclude<Filter, ''>[]).map((k) => (
             <button key={k} className={'chip' + (filter === k ? ' on' : '')} onClick={() => setFilter(k)}>{FILTERS[k]}</button>
           ))}
-          <button className="chip" onClick={() => setScan(true)}>▥ Barkod</button>
-          <button className="chip" onClick={() => setManual({ type: 'documentary', title: q.trim() })}>Belgesel</button>
-          <button className="chip" onClick={() => setManual({ type: 'article', title: q.trim() })}>Makale</button>
-          <button className="chip" onClick={() => setManual({ type: 'podcast', title: q.trim() })}>Podcast</button>
         </div>
 
         {!hasTmdb && filter !== 'book' && (
@@ -121,11 +121,11 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
         )}
 
         {inArchive.length > 0 && (
-          <div className="add-section">
-            <div className="small muted">Arşivinde</div>
+          <div className="hits">
+            <h3>Arşivinde</h3>
             {inArchive.map((c) => (
               <Link key={c.id} to={`/arsiv/${c.id}`} onClick={onClose} className="hit" style={{ textDecoration: 'none' }}>
-                {c.coverUrl ? <img src={c.coverUrl} alt="" /> : <span className="cover-ph" />}
+                <Poster src={c.coverUrl} title={c.title} />
                 <span><b><Title c={c} className="" /></b><span className="small muted" style={{ display: 'block' }}>{CONTENT_TYPES[c.type]} · {STATUSES[c.status]}</span></span>
               </Link>
             ))}
@@ -135,17 +135,17 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
         {errors.map((e) => <p key={e} className="small" style={{ color: 'var(--danger)' }}>{e}</p>)}
 
         {results && (
-          <div className="add-section">
+          <div className="hits">
             {results.length === 0 && !busy && <p className="muted">Sonuç bulunamadı.</p>}
             {results.map((r) => (
               <button key={r.key} className="hit" onClick={() => add(r)} disabled={!!adding}>
-                {r.img ? <img src={r.img} alt="" loading="lazy" /> : <span className="cover-ph" />}
+                <Poster src={r.img} title={r.title} />
                 <span style={{ flex: 1 }}>
                   <b>{r.title}</b>
                   {r.local && <span className="subtitle">{r.local}</span>}
                   <span className="small muted" style={{ display: 'block' }}>{r.sub}</span>
                 </span>
-                <span className="add-plus" aria-hidden>{adding === r.key ? '…' : '+'}</span>
+                <span className="add-plus" aria-hidden>{adding === r.key ? <span className="spin" /> : <Icon name="plus" size={18} />}</span>
               </button>
             ))}
           </div>
@@ -157,9 +157,18 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
             “{q.trim()}” adıyla elle ekle
           </button>
         )}
-        {!q.trim() && <p className="small muted">Başlık, yazar ya da ISBN yaz. Sonuca dokununca arşivine eklenir; durumunu sonra seçersin.</p>}
+        {!q.trim() && (
+          <div className="group">
+            <Row icon="share" tone="purple" title="Gönderiden ekle" sub="Sosyal medyada gördüğün bir öneri" onClick={() => setPost(true)} />
+            <Row icon="barcode" tone="gray" title="Barkod tara" sub="Kitabın arkasındaki ISBN" onClick={() => setScan(true)} />
+            <Row icon="pencil" tone="blue" title="Belgesel ekle" onClick={() => setManual({ type: 'documentary', title: '' })} />
+            <Row icon="text" tone="orange" title="Makale ekle" onClick={() => setManual({ type: 'article', title: '' })} />
+            <Row icon="headphones" tone="red" title="Podcast ekle" onClick={() => setManual({ type: 'podcast', title: '' })} />
+          </div>
+        )}
       </div>
 
+      {post && <FromPost onClose={() => setPost(false)} />}
       {scan && <Scanner onClose={() => setScan(false)} onResult={(isbn) => { setScan(false); setFilter('book'); setQ(isbn); }} />}
       {manual && (
         <ContentForm defaultType={manual.type} initialTitle={manual.title}
