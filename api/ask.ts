@@ -16,13 +16,13 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   if (!(await authorize(req))) return json(req, { error: 'Yetkisiz. Uygulamada senkronun bağlı olması gerekiyor.' }, 401);
-  const { prompt, image } = (await req.json().catch(() => ({}))) as { prompt?: string; image?: AiImage };
+  const { prompt, image, json: asJson } = (await req.json().catch(() => ({}))) as { prompt?: string; image?: AiImage; json?: boolean };
   if (!prompt || prompt.length > 20000) return json(req, { error: 'Soru boş ya da çok uzun.' }, 400);
   if (image && (!/^image\/(jpeg|png|webp)$/.test(image.mime) || typeof image.data !== 'string' || image.data.length > 4_000_000)) return json(req, { error: 'Görsel okunamadı ya da çok büyük.' }, 400);
   try {
     const key = await aiKey();
     if (!key) return json(req, { error: 'Yapay zekâ henüz açılmamış. Ayarlar → Yapay zekâ bölümünden ücretsiz anahtarını ekle.' }, 400);
-    const { answer, model } = await gemini(key, { system: SYSTEM, prompt, image });
+    const { answer, model } = await gemini(key, { system: SYSTEM, prompt, image, json: asJson === true });
     return json(req, { answer, model });
   } catch (e) {
     return json(req, { error: (e as Error).message }, e instanceof AiError ? e.status : 500);
