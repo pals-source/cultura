@@ -18,7 +18,7 @@ interface GeminiRes {
 }
 export interface AiAnswer { answer: string; model: string; sources: { title: string; url: string }[] }
 
-export async function gemini(key: string, o: { system: string; prompt: string; image?: AiImage; search?: boolean; models?: string[] }): Promise<AiAnswer> {
+export async function gemini(key: string, o: { system: string; prompt: string; image?: AiImage; search?: boolean; json?: boolean; models?: string[] }): Promise<AiAnswer> {
   let last = new AiError('AI cevap veremedi.');
   for (const model of o.models ?? MODELS()) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -28,7 +28,7 @@ export async function gemini(key: string, o: { system: string; prompt: string; i
         systemInstruction: { parts: [{ text: o.system }] },
         contents: [{ role: 'user', parts: [...(o.image ? [{ inlineData: { mimeType: o.image.mime, data: o.image.data } }] : []), { text: o.prompt }] }],
         // Düşünme payı da bu sınırdan yenir; düşük tutulursa cevap yarıda kesilir
-        generationConfig: { temperature: 0.4, maxOutputTokens: 8192 },
+        generationConfig: { temperature: 0.4, maxOutputTokens: o.json ? 16384 : 8192, ...(o.json ? { responseMimeType: 'application/json' } : {}) },
         ...(o.search ? { tools: [{ google_search: {} }] } : {}),
       }),
     });

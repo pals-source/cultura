@@ -37,7 +37,7 @@ export async function serverStatus(): Promise<{ ok: boolean; ai: boolean; model?
   try { const r = await fetch(`${base}/api/ask`); return r.ok ? await r.json() : { ok: false, ai: false }; } catch { return { ok: false, ai: false }; }
 }
 
-export const askAI = (prompt: string, image?: { mime: string; data: string }) => call<{ answer: string; model: string }>('ask', { method: 'POST', body: JSON.stringify({ prompt, image }) });
+export const askAI = (prompt: string, image?: { mime: string; data: string }, asJson?: boolean) => call<{ answer: string; model: string }>('ask', { method: 'POST', body: JSON.stringify({ prompt, image, json: asJson }) });
 
 /** AI kullanılabilir mi: senkron bağlı ve sunucuda anahtar tanımlı. */
 export async function aiReady(): Promise<boolean> {

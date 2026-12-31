@@ -3,13 +3,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { sortEpisodes, spoilerBoundary } from '../db/content';
 import { db, newId, now } from '../db/db';
-import { CONTENT_TYPES, type Answer, type Content } from '../db/types';
+import { CONTENT_TYPES, type Answer, type Content, type Visual } from '../db/types';
 import { ASK_KINDS, boundaryOf, boundaryNote, buildPrompt, chatgptUrl, claudeUrl, explainQuestion, kindsFor, summaryLabel, type AskKind } from '../lib/ask';
 import { aiReady, askAI } from '../lib/server';
+import { parseVisual, visualInstruction, visualKind, visualText } from '../lib/visual';
 import { formatDate } from '../lib/text';
 import type { IconName } from './Icon';
 import Icon from './Icon';
 import { confirmDelete, Row, Section, Sheet } from './ui';
+import VisualAnswer from './VisualAnswer';
 
 interface Draft { question: string; boundary?: string; prompt: string; at: string }
 const draftKey = (id: string) => `cultura.ask.${id}`;
@@ -70,13 +72,15 @@ export default function AskSection({ c }: { c: Content }) {
   );
 }
 
-function AnswerView({ c, a }: { c: Content; a: { question: string; answer: string } }) {
+function AnswerView({ c, a }: { c: Content; a: { question: string; answer: string; visual?: Visual } }) {
   const [saved, setSaved] = useState(false);
+  const card = <button className="link" disabled={saved} onClick={async () => { await toCard(c, a); setSaved(true); }}>{saved ? 'Bilgi kartlarına eklendi' : 'Bilgi kartı yap'}</button>;
+  if (a.visual) return <div><VisualAnswer c={c} v={a.visual} />{card}</div>;
   return (
     <div className="answer">
       <p className="answer-q">{a.question}</p>
       <p className="prose">{a.answer}</p>
-      <button className="link" disabled={saved} onClick={async () => { await toCard(c, a); setSaved(true); }}>{saved ? 'Bilgi kartlarına eklendi' : 'Bilgi kartı yap'}</button>
+      {card}
     </div>
   );
 }
@@ -94,7 +98,7 @@ function AskSheet({ c, kind, onClose }: { c: Content; kind: AskKind; onClose: ()
   const [thinking, setThinking] = useState(false);
   const [err, setErr] = useState('');
   const [copied, setCopied] = useState('');
-  const [talk, setTalk] = useState<{ question: string; answer: string }[]>([]);
+  const [talk, setTalk] = useState<{ question: string; answer: string; visual?: Visual }[]>([]);
 
   const ctx = useMemo(() => {
     if (!episodes || !events || !editions) return null;
@@ -115,21 +119,26 @@ function AskSheet({ c, kind, onClose }: { c: Content; kind: AskKind; onClose: ()
     return buildPrompt(c, q, ctx!.boundary, withNotes ? c.notes : undefined) + (before ? `\n\nBu konuda daha önce konuştuklarımız:\n${before.slice(-6000)}` : '');
   }
 
-  async function ask(q: string, shown = q) {
+  async function ask(q: string, shown = q, as: 'people' | 'steps' | null = null) {
     if (!q || thinking || !ctx) return;
     setThinking(true); setErr('');
     try {
-      const r = await askAI(promptFor(q));
+      const r = await askAI(promptFor(q) + (as ? `\n\n${visualInstruction(c, as)}` : ''), undefined, !!as);
+      const visual = (as && parseVisual(r.answer, as, ctx.boundary)) || undefined;
+      // Biçime uymayan cevap ham hâliyle gösterilmez
+      if (as && !visual) throw new Error('Bunun için güvenilir bir görselli cevap çıkmadı. Yeniden deneyebilir ya da düz yazı isteyebilirsin.');
+      const answer = visual ? visualText(visual) : r.answer.trim();
       const t = now();
-      await db.answers.add({ id: newId(), contentId: c.id, question: shown, answer: r.answer.trim(), spoilerBoundary: ctx.boundary, source: /gemini/i.test(r.model) ? 'Gemini' : r.model, createdAt: t, updatedAt: t });
-      setTalk((x) => [...x, { question: shown, answer: r.answer.trim() }]);
+      await db.answers.add({ id: newId(), contentId: c.id, question: shown, answer, ...(visual ? { visual } : {}), spoilerBoundary: ctx.boundary, source: /gemini/i.test(r.model) ? 'Gemini' : r.model, createdAt: t, updatedAt: t });
+      setTalk((x) => [...x, { question: shown, answer, visual }]);
       setText('');
     } catch (e) { setErr((e as Error).message); } finally { setThinking(false); }
   }
 
+  const visual = ctx ? visualKind(c, kind, ctx.boundary) : null;
   // Hazır sorularda yazacak bir şey yok; dokununca cevap gelmeye başlar
   const auto = !writing && ai === true && !!ctx;
-  useEffect(() => { if (auto) ask(question, label); }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (auto) ask(question, label, visual); }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function go(target: 'copy' | 'chatgpt' | 'claude') {
     if (!question || !ctx) return;
@@ -146,7 +155,7 @@ function AskSheet({ c, kind, onClose }: { c: Content; kind: AskKind; onClose: ()
         <div className="stack">
           {talk.map((t, i) => <AnswerView key={i} c={c} a={t} />)}
           {thinking && <div className="thinking" role="status"><span className="spin" />Cevap hazırlanıyor…</div>}
-          {err && <div className="card"><p className="error" role="alert">{err}</p>{!writing && <button className="link" onClick={() => ask(question, label)}>Yeniden dene</button>}</div>}
+          {err && <div className="card"><p className="error" role="alert">{err}</p>{!writing && !talk.length && <div className="row"><button className="btn" onClick={() => ask(question, label, visual)}>Yeniden dene</button>{visual && <button className="btn" onClick={() => ask(question, label)}>Düz yazı iste</button>}</div>}</div>}
 
           {talk.length > 0 && !thinking && (
             <div className="row">

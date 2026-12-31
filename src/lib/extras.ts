@@ -1,7 +1,7 @@
 import { db } from '../db/db';
 import type { Content } from '../db/types';
 import { normalize } from './text';
-import { getMediaExtras, getSeason, type EpisodeInfo, type MediaHit } from './tmdb';
+import { getCredits, getMediaExtras, getSeason, type CastMember, type EpisodeInfo, type MediaHit } from './tmdb';
 
 /* İçerik sayfasının ek bilgisi: konu özeti, arka plan görseli, benzerleri. Cihazda önbelleklenir, senkrona girmez. */
 
@@ -68,7 +68,7 @@ export async function getExtras(c: Content): Promise<Extras> {
 export async function getSeasonInfo(c: Content, season: number): Promise<EpisodeInfo[]> {
   const id = c.externalIds?.tmdb?.match(/^tv\/(\d+)$/)?.[1];
   if (!id) return [];
-  const key = `season:${id}:${season}`;
+  const key = `season2:${id}:${season}`;
   const hit = (await db.local.get(key))?.value as { at: number; eps: EpisodeInfo[] } | undefined;
   if (hit && Date.now() - hit.at < 2 * 864e5) return hit.eps;
   try {
@@ -76,4 +76,18 @@ export async function getSeasonInfo(c: Content, season: number): Promise<Episode
     await db.local.put({ key, value: { at: Date.now(), eps } });
     return eps;
   } catch { return hit?.eps ?? []; }
+}
+
+/** Oyuncu kadrosu; TMDB kaydı olmayan içerikte boş. */
+export async function getCast(c: Content): Promise<CastMember[]> {
+  const m = c.externalIds?.tmdb?.match(/^(tv|movie)\/(\d+)$/);
+  if (!m) return [];
+  const key = `cast:${m[0]}`;
+  const hit = (await db.local.get(key))?.value as { at: number; cast: CastMember[] } | undefined;
+  if (hit && Date.now() - hit.at < FRESH) return hit.cast;
+  try {
+    const cast = await getCredits(m[1] as 'movie' | 'tv', Number(m[2]));
+    await db.local.put({ key, value: { at: Date.now(), cast } });
+    return cast;
+  } catch { return hit?.cast ?? []; }
 }

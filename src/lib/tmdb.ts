@@ -218,9 +218,11 @@ export function firstUnwatchedAired(st: { eps: { id: string; season: number; num
 
 /* ---------- Keşif ve içerik sayfası ---------- */
 
-export interface EpisodeInfo { number: number; name?: string; overview?: string; date?: string }
+export interface EpisodeInfo { number: number; name?: string; overview?: string; date?: string; still?: string }
 
 const BACKDROP = 'https://image.tmdb.org/t/p/w1280';
+const STILL = 'https://image.tmdb.org/t/p/w780';
+const FACE = 'https://image.tmdb.org/t/p/w185';
 
 export async function getMediaExtras(kind: 'movie' | 'tv', id: number): Promise<{ overview?: string; backdrop?: string; similar: MediaHit[] }> {
   const d = await tmdb<{ overview?: string; backdrop_path?: string | null; recommendations?: SearchRes }>(`${kind}/${id}`, { append_to_response: 'recommendations' });
@@ -234,8 +236,23 @@ export async function getMediaExtras(kind: 'movie' | 'tv', id: number): Promise<
 }
 
 export async function getSeason(id: number, season: number): Promise<EpisodeInfo[]> {
-  const s = await tmdb<{ episodes?: { episode_number: number; name?: string; overview?: string; air_date?: string }[] }>(`tv/${id}/season/${season}`);
-  return (s.episodes ?? []).map((e) => ({ number: e.episode_number, name: e.name || undefined, overview: e.overview || undefined, date: e.air_date || undefined }));
+  const s = await tmdb<{ episodes?: { episode_number: number; name?: string; overview?: string; air_date?: string; still_path?: string | null }[] }>(`tv/${id}/season/${season}`);
+  return (s.episodes ?? []).map((e) => ({ number: e.episode_number, name: e.name || undefined, overview: e.overview || undefined, date: e.air_date || undefined, still: e.still_path ? STILL + e.still_path : undefined }));
+}
+
+export interface CastMember { name: string; characters: string[]; photo?: string; voice?: boolean }
+interface CastRes { cast?: { name: string; order?: number; profile_path?: string | null; character?: string; roles?: { character?: string }[] }[] }
+
+export function mapCast(j: CastRes): CastMember[] {
+  return [...(j.cast ?? [])].sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).slice(0, 80).map((c) => {
+    const roles = (c.roles?.map((r) => r.character) ?? [c.character]).filter((r): r is string => !!r);
+    return { name: c.name, characters: roles.map((r) => r.replace(/\s*\(.*?\)/g, '')), photo: c.profile_path ? FACE + c.profile_path : undefined, voice: (roles.length > 0 && roles.every((r) => /\((voice|ses)/i.test(r))) || undefined };
+  });
+}
+
+/** Oyuncular ve canlandırdıkları kişiler. Dizide bütün sezonlar sayılır. */
+export async function getCredits(kind: 'movie' | 'tv', id: number): Promise<CastMember[]> {
+  return mapCast(await tmdb<CastRes>(`${kind}/${id}/${kind === 'tv' ? 'aggregate_credits' : 'credits'}`));
 }
 
 /** TMDB kullanıcılarının bu hafta en çok ilgi gösterdikleri. */
