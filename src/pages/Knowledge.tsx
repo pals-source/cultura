@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState, type FormEvent } from 'react';
-import { confirmDelete, Field, Sheet } from '../components/ui';
+import { confirmDelete, Field, IconButton, PageHeader, Segmented, Sheet } from '../components/ui';
+import Icon from '../components/Icon';
 import { db, newId, now } from '../db/db';
 import { KNOWLEDGE_CATEGORIES, type Knowledge } from '../db/types';
 import { formatDate, matches } from '../lib/text';
@@ -26,13 +27,8 @@ export default function KnowledgePage() {
 
   return (
     <section>
-      <h1>Bilgi</h1>
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'notes'} className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}>Notlar</button>
-        <button role="tab" aria-selected={tab === 'cards'} className={tab === 'cards' ? 'on' : ''} onClick={() => setTab('cards')}>
-          Kartlar{due ? ` (${due})` : ''}
-        </button>
-      </div>
+      <PageHeader title="Bilgi" actions={<IconButton icon="plus" label="Yeni bilgi" onClick={() => setEditing('new')} />} />
+      <Segmented label="Bölüm" value={tab} onChange={setTab} options={{ notes: 'Notlar', cards: `Kartlar${due ? ` (${due})` : ''}` }} />
       {tab === 'cards' ? <ReviewSession /> : <>
       <input className="search" type="search" placeholder="Bilgi notlarında ara…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Bilgi ara" />
       {usedCats.length > 0 && (
@@ -44,7 +40,7 @@ export default function KnowledgePage() {
         </div>
       )}
       {items.length === 0 ? (
-        <div className="card empty">Öğrendiğin bilgileri soru–cevap ya da not olarak kaydet. Sağ alttaki <b>+</b> ile başla.</div>
+        <div className="card empty">Öğrendiğin bilgileri soru–cevap ya da not olarak kaydet. Sağ üstteki <b>+</b> ile başla.</div>
       ) : shown.length === 0 ? (
         <p className="empty">Eşleşen not yok.</p>
       ) : (
@@ -61,7 +57,7 @@ export default function KnowledgePage() {
                     {k.tags.map((t) => <span key={t}>#{t}</span>)}
                   </span>
                 </span>
-                <span className="muted">{open === k.id ? '▴' : '▾'}</span>
+                <span className="muted" style={{ transform: open === k.id ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }}><Icon name="down" size={18} /></span>
               </button>
               {open === k.id && (
                 <div style={{ marginTop: 10 }}>
@@ -88,7 +84,6 @@ export default function KnowledgePage() {
         </div>
       )}
       </>}
-      <button className="fab" aria-label="Yeni bilgi" onClick={() => setEditing('new')}>+</button>
       {editing && <KnowledgeForm initial={editing === 'new' ? undefined : editing} defaultCat={cat} onClose={() => setEditing(null)} />}
     </section>
   );

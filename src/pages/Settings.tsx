@@ -4,6 +4,8 @@ import { db, requestPersistence } from '../db/db';
 import { counts, downloadBackup, parseBackup, restoreBackup } from '../lib/backup';
 import { formatDate } from '../lib/text';
 import { applyTheme, type Theme } from '../lib/theme';
+import AiCard from '../components/AiCard';
+import { PageHeader, Segmented } from '../components/ui';
 import SyncCard from '../components/SyncCard';
 import TmdbCard from '../components/TmdbCard';
 import ServerCard from '../components/ServerCard';
@@ -51,16 +53,14 @@ export default function Settings() {
 
   return (
     <section className="stack">
-      <h1>Ayarlar</h1>
+      <PageHeader title="Ayarlar" back={{ to: '/', label: 'Bugün' }} />
 
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Görünüm</h2>
-        <div className="chips">
-          {([['system', 'Sistem'], ['light', 'Açık'], ['dark', 'Koyu']] as [Theme, string][]).map(([k, v]) => (
-            <button key={k} className={'chip' + (theme === k ? ' on' : '')} aria-pressed={theme === k} onClick={() => setTheme(k)}>{v}</button>
-          ))}
-        </div>
+        <Segmented label="Görünüm" value={theme} onChange={setTheme} options={{ system: 'Sistem', light: 'Açık', dark: 'Koyu' }} />
       </div>
+
+      <AiCard />
 
       <SyncCard />
 

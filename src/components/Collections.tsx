@@ -22,8 +22,8 @@ export function CollectionPicker({ contentId }: { contentId: string }) {
   const mine = new Set((useLiveQuery(() => db.collectionItems.where('contentId').equals(contentId).toArray(), [contentId]) ?? []).map((i) => i.collectionId));
   const [name, setName] = useState('');
   return (
-    <div className="card">
-      <h2 style={{ marginTop: 0 }}>Koleksiyonlar</h2>
+    <div className="stack">
+      {cols.length === 0 && <p className="muted" style={{ margin: 0 }}>İlk koleksiyonunu oluştur.</p>}
       <div className="chips" style={{ flexWrap: 'wrap' }}>
         {cols.map((c) => (
           <button key={c.id} className={'chip' + (mine.has(c.id) ? ' on' : '')} aria-pressed={mine.has(c.id)}

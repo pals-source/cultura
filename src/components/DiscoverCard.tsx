@@ -30,7 +30,7 @@ export default function DiscoverCard() {
     <div className="card stack">
       {d.events.length > 0 && (
         <div>
-          <div className="spread"><h2 style={{ margin: 0 }}>Tarihte bugün</h2><span className="small muted">{day}</span></div>
+          <div className="spread"><h3>Tarihte bugün</h3><span className="small muted">{day}</span></div>
           <ul className="events">
             {d.events.map((e) => (
               <li key={e.year + e.text}>
@@ -58,7 +58,7 @@ export default function DiscoverCard() {
             </div>
           </div>
           <div className="row">
-            <a className="btn" href={d.article.url} target="_blank" rel="noreferrer">Devamını oku ↗</a>
+            <a className="btn" href={d.article.url} target="_blank" rel="noreferrer">Devamını oku</a>
             <button className="btn" disabled={saved.has('a')} onClick={() => saveArticle(d.article!)}>{saved.has('a') ? 'Kaydedildi ✓' : "Bilgi'ye kaydet"}</button>
           </div>
         </div>

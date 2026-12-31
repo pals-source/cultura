@@ -215,3 +215,37 @@ export function firstUnwatchedAired(st: { eps: { id: string; season: number; num
   if (!lastAired) return undefined;
   return [...st.eps].sort((a, b) => a.season - b.season || a.number - b.number).find((e) => le(e, lastAired) && !st.watched.has(e.id));
 }
+
+/* ---------- Keşif ve içerik sayfası ---------- */
+
+export interface EpisodeInfo { number: number; name?: string; overview?: string; date?: string }
+
+const BACKDROP = 'https://image.tmdb.org/t/p/w1280';
+
+export async function getMediaExtras(kind: 'movie' | 'tv', id: number): Promise<{ overview?: string; backdrop?: string; similar: MediaHit[] }> {
+  const d = await tmdb<{ overview?: string; backdrop_path?: string | null; recommendations?: SearchRes }>(`${kind}/${id}`, { append_to_response: 'recommendations' });
+  let overview = d.overview?.trim();
+  if (!overview) overview = (await tmdb<{ overview?: string }>(`${kind}/${id}`, { language: 'en-US' })).overview?.trim();
+  return {
+    overview: overview || undefined,
+    backdrop: d.backdrop_path ? BACKDROP + d.backdrop_path : undefined,
+    similar: mapSearch(d.recommendations ?? { results: [] }, kind).slice(0, 12),
+  };
+}
+
+export async function getSeason(id: number, season: number): Promise<EpisodeInfo[]> {
+  const s = await tmdb<{ episodes?: { episode_number: number; name?: string; overview?: string; air_date?: string }[] }>(`tv/${id}/season/${season}`);
+  return (s.episodes ?? []).map((e) => ({ number: e.episode_number, name: e.name || undefined, overview: e.overview || undefined, date: e.air_date || undefined }));
+}
+
+/** TMDB kullanıcılarının bu hafta en çok ilgi gösterdikleri. */
+export async function getWeekly(): Promise<MediaHit[]> {
+  const key = 'tmdbWeekly';
+  const hit = (await db.local.get(key))?.value as { at: number; items: MediaHit[] } | undefined;
+  if (hit && Date.now() - hit.at < 864e5) return hit.items;
+  try {
+    const items = mapSearch(await tmdb<SearchRes>('trending/all/week')).slice(0, 16);
+    await db.local.put({ key, value: { at: Date.now(), items } });
+    return items;
+  } catch { return hit?.items ?? []; }
+}

@@ -1,10 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import Title from '../components/Title';
 import { useMemo, useState } from 'react';
-import { Link, Route, Routes, useNavigate } from 'react-router-dom';
-import AddSearch from '../components/AddSearch';
+import { Route, Routes, useLocation } from 'react-router-dom';
+import { useAdd } from '../components/add';
+import Icon from '../components/Icon';
 import { ManageCollections } from '../components/Collections';
-import { Chips, Progress } from '../components/ui';
+import { Chips, IconButton, PageHeader, Tile } from '../components/ui';
 import { db } from '../db/db';
 import { BOOK_FORMATS, CONTENT_TYPES, STATUSES, type BookFormat, type ContentType, type Status } from '../db/types';
 import { formatDate, matches } from '../lib/text';
@@ -30,12 +30,12 @@ function writePref(k: string, v: unknown) {
 }
 
 function ArchiveList() {
-  const nav = useNavigate();
+  const add = useAdd();
+  const wanted = new URLSearchParams(useLocation().search).get('durum');
   const [q, setQ] = useState(() => readPref('a.q', ''));
   const [type, setType] = useState<ContentType | ''>(() => readPref('a.type', ''));
-  const [status, setStatus] = useState<Filter>(() => readPref('a.status', ''));
+  const [status, setStatus] = useState<Filter>(() => (wanted === 'planned' ? 'planned' : readPref('a.status', '')));
   const [format, setFormat] = useState<BookFormat | ''>(() => readPref('a.format', ''));
-  const [adding, setAdding] = useState(false);
   const [col, setCol] = useState<string>(() => readPref('a.col', ''));
   const [managing, setManaging] = useState(false);
   const collections = useLiveQuery(() => db.collections.orderBy('name').toArray(), []) ?? [];
@@ -69,59 +69,54 @@ function ArchiveList() {
 
   const upd = <T,>(k: string, fn: (v: T) => void) => (v: T) => { writePref(k, v); fn(v); };
 
-  return (
-    <section>
-      <h1>Arşiv</h1>
-      <input className="search" type="search" placeholder="Başlık, yazar, yönetmen, not ara…" value={q}
-        onChange={(e) => upd('a.q', setQ)(e.target.value)} aria-label="Ara" />
-      <Chips value={type} options={CONTENT_TYPES} onChange={upd('a.type', (v: ContentType | '') => { setType(v); if (v !== 'book') setFormat(''); if (v && v !== 'series' && (status === 'new' || status === 'soon')) { writePref('a.status', ''); setStatus(''); } })} all="Tümü" />
-      <Chips value={status} options={filterLabels(type)} onChange={upd('a.status', setStatus)} all="Her durum" />
-      {collections.length > 0 && (
-        <div className="chips">
-          <button className={'chip' + (!col ? ' on' : '')} onClick={() => upd('a.col', setCol)('')}>Tüm koleksiyonlar</button>
-          {collections.map((c) => (
-            <button key={c.id} className={'chip' + (col === c.id ? ' on' : '')} onClick={() => upd('a.col', setCol)(col === c.id ? '' : c.id)}>▣ {c.name}</button>
-          ))}
-          <button className="chip" onClick={() => setManaging(true)} aria-label="Koleksiyonları düzenle">✎</button>
-        </div>
-      )}
-      {managing && <ManageCollections onClose={() => setManaging(false)} />}
-      {type === 'book' && <Chips value={format} options={BOOK_FORMATS} onChange={upd('a.format', setFormat)} all="Her format" />}
+  const none = contents !== undefined && contents.length === 0;
+  const clear = () => { upd('a.q', setQ)(''); upd('a.type', setType)(''); upd('a.status', setStatus)(''); upd('a.format', setFormat)(''); upd('a.col', setCol)(''); };
 
-      {contents === undefined ? null : contents.length === 0 ? (
-        <div className="card empty">
-          Arşivin boş. Sağ alttaki <b>+</b> ile ilk kitabını, filmini ya da diziyi ekle.
+  return (
+    <>
+      <PageHeader title="Arşiv" actions={<IconButton icon="plus" label="Yeni içerik ekle" onClick={() => add(type || undefined)} />} />
+      {!none && <>
+        <label className="searchfield" style={{ marginBottom: 14 }}><Icon name="search" size={19} />
+          <input type="search" placeholder="Arşivinde ara" value={q} onChange={(e) => upd('a.q', setQ)(e.target.value)} aria-label="Arşivinde ara" /></label>
+        <Chips value={type} options={CONTENT_TYPES} onChange={upd('a.type', (v: ContentType | '') => { setType(v); if (v !== 'book') upd('a.format', setFormat)(''); if (v && v !== 'series' && (status === 'new' || status === 'soon')) upd('a.status', setStatus)(''); })} all="Tümü" />
+        <div className="row" style={{ marginBottom: 18 }}>
+          <select className={'pill-select' + (status ? ' set' : '')} value={status} onChange={(e) => upd('a.status', setStatus)(e.target.value as Filter)} aria-label="Durum">
+            <option value="">Her durum</option>
+            {Object.entries(filterLabels(type)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          {collections.length > 0 && (
+            <select className={'pill-select' + (col ? ' set' : '')} value={col} onChange={(e) => (e.target.value === '*' ? setManaging(true) : upd('a.col', setCol)(e.target.value))} aria-label="Koleksiyon">
+              <option value="">Koleksiyonlar</option>
+              {collections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <option value="*">Düzenle…</option>
+            </select>
+          )}
+          {type === 'book' && (
+            <select className={'pill-select' + (format ? ' set' : '')} value={format} onChange={(e) => upd('a.format', setFormat)(e.target.value as BookFormat | '')} aria-label="Format">
+              <option value="">Her format</option>
+              {Object.entries(BOOK_FORMATS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          )}
+          <span className="muted small" style={{ marginLeft: 'auto' }}>{items.length} içerik</span>
         </div>
+      </>}
+      {managing && <ManageCollections onClose={() => setManaging(false)} />}
+
+      {contents === undefined ? null : none ? (
+        <div className="card empty-state"><h2>Arşivin boş</h2><p>Kitap, film ve dizilerini ekledikçe kapaklarıyla burada dizilir.</p>
+          <button className="btn primary" onClick={() => add()}><Icon name="search" size={18} />Ara ve ekle</button></div>
       ) : items.length === 0 ? (
-        <p className="empty">Bu filtreyle eşleşen içerik yok.</p>
+        <div className="empty-state"><h2>Sonuç yok</h2><p>Bu arama ve süzgeçle eşleşen içerik bulunamadı.</p><button className="btn" onClick={clear}>Süzgeçleri temizle</button></div>
       ) : (
-        <div className="list">
-          <p className="muted small" style={{ margin: 0 }}>{items.length} içerik</p>
-          {items.map((c) => (
-            <Link key={c.id} to={c.id} className="card item" style={{ display: 'flex', gap: 12 }}>
-              {c.coverUrl && <img className="thumb" src={c.coverUrl} alt="" loading="lazy" />}
-              <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="spread">
-                <Title c={c} />
-                {c.rating ? <span className="badge gold">★ {c.rating}</span> : null}
-              </div>
-              <div className="row small muted" style={{ marginTop: 4 }}>
-                <span className="badge">{CONTENT_TYPES[c.type]}</span>
-                <span className="badge">{statusLabel(c)}</span>
-                {airInfo.get(c.id)?.newEp && <span className="badge new">Yeni: {airInfo.get(c.id)!.newEp}</span>}
-                {airInfo.get(c.id)?.soon && <span className="badge gold">{airInfo.get(c.id)!.soon!.label} · {formatDate(airInfo.get(c.id)!.soon!.date)}</span>}
-                {c.creator && <span>{c.creator}</span>}
-                {c.year && <span>· {c.year}</span>}
-              </div>
-              {c.status === 'in_progress' && <Progress value={c.progress} />}
-              </div>
-            </Link>
-          ))}
+        <div className="wall">
+          {items.map((c) => {
+            const a = airInfo.get(c.id);
+            return <Tile key={c.id} c={c} to={`/arsiv/${c.id}`} progress={c.status === 'in_progress' ? c.progress : undefined}
+              note={status === 'soon' && a?.soon ? `${a.soon.label} · ${formatDate(a.soon.date)}` : a?.newEp ? <span style={{ color: 'var(--primary)', fontWeight: 600 }}>Yeni bölüm</span> : c.rating ? `★ ${c.rating} · ${statusLabel(c)}` : statusLabel(c)} />;
+          })}
         </div>
       )}
-      <button className="fab" aria-label="Yeni içerik ekle" onClick={() => setAdding(true)}>+</button>
-      {adding && <AddSearch initialType={type || undefined} onClose={() => setAdding(false)} />}
-    </section>
+    </>
   );
 }
 

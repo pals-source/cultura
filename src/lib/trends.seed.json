@@ -1,0 +1,50 @@
+{
+  "at": "2026-12-31T00:00:00.000Z",
+  "groups": [
+    {
+      "id": "tr-dizi", "title": "Türkiye'nin konuştuğu diziler", "place": "Sosyal medya geneli",
+      "source": { "name": "MTM araştırması, MediaCat", "url": "https://mediacat.com/2026da-en-cok-konusulan-diziler/" },
+      "items": [
+        { "type": "series", "title": "Taşacak Bu Deniz", "why": "2026'da sosyal medyada en çok konuşulan dizi: 4,6 milyon paylaşım." },
+        { "type": "series", "title": "Halef: Köklerin Çağrısı", "why": "Sosyal medyada 3,3 milyon paylaşımla yılın ikincisi." },
+        { "type": "series", "title": "Daha 17", "why": "Sosyal medyada 2,9 milyon paylaşımla ilk üçte." },
+        { "type": "series", "title": "Uzak Şehir", "why": "Tüm mecralarda 2,2 milyon kez anıldı; yazılı basının da en çok yazdığı dizi." },
+        { "type": "series", "title": "Arafta", "why": "Tüm mecralarda 1,9 milyon anılmayla yılın ilk beşinde." }
+      ]
+    },
+    {
+      "id": "letterboxd", "title": "Letterboxd'un gözdeleri", "place": "Letterboxd",
+      "source": { "name": "Letterboxd, Aralık 2026 raporu", "url": "https://letterboxd.com/official/list/december-report-2026-top-25-films-of-the/" },
+      "items": [
+        { "type": "film", "title": "La Bola Negra", "year": 2026, "why": "Yılın en yüksek puanlı kurmaca filmi. Üç hayatı birbirine bağlayan İspanyolca bir savaş destanı." },
+        { "type": "film", "title": "Club Kid", "year": 2026, "creator": "Jordan Firstman", "why": "Listede ikinci. New York gece hayatında büyümeyi ve yoldaşlığı anlatan bir ilk film." },
+        { "type": "film", "title": "Wildwood", "year": 2026, "why": "Listede üçüncü. Bir romandan uyarlanan stop-motion fantastik macera." },
+        { "type": "film", "title": "The Odyssey", "year": 2026, "creator": "Christopher Nolan", "why": "Listede dördüncü. Homeros'un destanının Nolan uyarlaması." },
+        { "type": "film", "title": "Project Hail Mary", "year": 2026, "why": "Listede beşinci. Uzayda hafızasını yitirmiş halde uyanan bir öğretmenin görevi." },
+        { "type": "film", "title": "All of a Sudden", "year": 2026, "creator": "Ryusuke Hamaguchi", "why": "Listede altıncı. Bir huzurevi müdürü ile bir oyun yazarının dostluğu." }
+      ]
+    },
+    {
+      "id": "booktok", "title": "BookTok'ta elden ele", "place": "TikTok · BookTok",
+      "source": { "name": "Tatler Asia, 2026'nın BookTok hitleri", "url": "https://www.tatlerasia.com/lifestyle/entertainment/10-biggest-booktok-hits-of-2026" },
+      "items": [
+        { "type": "book", "title": "Dear Debbie", "creator": "Freida McFadden", "year": 2026, "why": "Yılın başından beri BookTok'ta. Hayatı dağılan bir dert köşesi yazarının intikamı." },
+        { "type": "book", "title": "Yesteryear", "creator": "Caro Claire Burke", "year": 2026, "why": "BookTok'ta büyük tartışma yarattı. Bir “geleneksel eş” fenomeni kendini 19. yüzyılda bulur." },
+        { "type": "book", "title": "The Night We Met", "creator": "Abby Jimenez", "year": 2026, "why": "Goodreads okurlarının yılın romantik kitabı seçtiği roman." },
+        { "type": "book", "title": "The Midnight Train", "creator": "Matt Haig", "year": 2026, "why": "81 yaşındaki bir kitapçı, onu geçmişine götüren bir trene biner." },
+        { "type": "book", "title": "We Burned So Bright", "creator": "TJ Klune", "year": 2026, "why": "Çöken bir dünyada yola çıkan yaşlı bir çiftin hikâyesi." },
+        { "type": "book", "title": "Threshing Day", "creator": "Rebecca Yarros", "year": 2026, "why": "Sonbaharda BookTok'un fantastik gündemi. The Empyrean evreninden 13 öykü." }
+      ]
+    },
+    {
+      "id": "viral-tv", "title": "Klipleri dolaşan diziler", "place": "TikTok, Instagram ve GIF'ler",
+      "source": { "name": "Yahoo, 2026'nın viral TV anları", "url": "https://www.yahoo.com/entertainment/tv/articles/10-most-viral-tv-moments-141500458.html" },
+      "items": [
+        { "type": "series", "title": "The Pitt", "why": "İkinci sezonundaki bir şaka sosyal medyada yayıldı. Bir acil serviste geçen gerçek zamanlı dram." },
+        { "type": "series", "title": "Widow's Bay", "year": 2026, "why": "Bir dans sahnesi yılın kutlama GIF'i oldu. Lanetli bir ada kasabasında korku komedisi." },
+        { "type": "series", "title": "Lanterns", "year": 2026, "why": "Bir replik Instagram ve TikTok'ta elden ele dolaştı." },
+        { "type": "series", "title": "Shrinking", "why": "Üçüncü sezondaki müzikli düet viral oldu." }
+      ]
+    }
+  ]
+}

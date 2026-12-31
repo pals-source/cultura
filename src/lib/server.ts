@@ -1,6 +1,7 @@
 import { db } from '../db/db';
 import { getConfig } from './sync';
 import { getTmdbKey } from './tmdb';
+import type { Trends } from './trends';
 
 /* Cultura sunucusu (Vercel): gerçek AI cevabı ve günlük bildirimler. Yetki = senkron anahtarı. */
 
@@ -36,7 +37,16 @@ export async function serverStatus(): Promise<{ ok: boolean; ai: boolean; model?
   try { const r = await fetch(`${base}/api/ask`); return r.ok ? await r.json() : { ok: false, ai: false }; } catch { return { ok: false, ai: false }; }
 }
 
-export const askAI = (prompt: string) => call<{ answer: string; model: string }>('ask', { method: 'POST', body: JSON.stringify({ prompt }) });
+export const askAI = (prompt: string, image?: { mime: string; data: string }) => call<{ answer: string; model: string }>('ask', { method: 'POST', body: JSON.stringify({ prompt, image }) });
+
+/** AI kullanılabilir mi: senkron bağlı ve sunucuda anahtar tanımlı. */
+export async function aiReady(): Promise<boolean> {
+  const [cfg, st] = await Promise.all([getConfig(), serverStatus()]);
+  return !!cfg && st.ai;
+}
+export const saveAiKey = (key: string | null) => call<{ ok: boolean }>('ai-key', { method: 'POST', body: JSON.stringify({ key }) });
+export const readPost = (url: string) => call<{ text: string }>('post', { method: 'POST', body: JSON.stringify({ url }) });
+export const fetchTrends = (force: boolean) => call<Trends>('trends', { method: 'POST', body: JSON.stringify({ force }) });
 
 /* ---------- Bildirimler ---------- */
 

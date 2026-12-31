@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { isCard } from '../components/Review';
+import { PageHeader, Segmented } from '../components/ui';
 import { db } from '../db/db';
 import { getDiscover } from '../lib/discover';
 import { chunk, speak, speechSupported, type Track } from '../lib/speech';
 import { isDue, localToday } from '../lib/srs';
 
 type Source = 'cards' | 'answers' | 'discover';
-const SOURCES: Record<Source, string> = { cards: 'Bilgi kartları', answers: 'Kayıtlı cevaplar', discover: 'Günün keşfi' };
+const SOURCES: Record<Source, string> = { cards: 'Kartlar', answers: 'Cevaplar', discover: 'Günün keşfi' };
 
 async function loadTracks(src: Source): Promise<Track[]> {
   if (src === 'cards') {
@@ -76,13 +76,8 @@ export default function RoadMode() {
 
   return (
     <section className="stack road">
-      <Link to="/" className="back">‹ Ana sayfa</Link>
-      <h1 style={{ margin: 0 }}>Yol modu</h1>
-      <div className="chips">
-        {(Object.keys(SOURCES) as Source[]).map((s) => (
-          <button key={s} className={'chip' + (src === s ? ' on' : '')} onClick={() => setSrc(s)}>{SOURCES[s]}</button>
-        ))}
-      </div>
+      <PageHeader title="Yol modu" back={{ to: '/', label: 'Bugün' }} />
+      <Segmented label="Ne dinlensin" value={src} onChange={setSrc} options={SOURCES} />
       <div className="card road-now">
         {tracks === null ? <p className="muted">Hazırlanıyor…</p> : !track ? (
           <p className="muted">Burada dinlenecek bir şey yok. {src === 'cards' ? 'Önce soru–cevaplı bilgi notları ekle.' : src === 'answers' ? 'Önce bir içerik için soru sorup cevabı kaydet.' : 'İnternet bağlantısı gerekli.'}</p>

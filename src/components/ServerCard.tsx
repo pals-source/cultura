@@ -32,22 +32,14 @@ export default function ServerCard() {
 
   return (
     <div className="card">
-      <h2 style={{ marginTop: 0 }}>AI ve bildirimler</h2>
+      <h2 style={{ marginTop: 0 }}>Sabah bildirimi</h2>
       <p className="small muted" style={{ marginTop: 0 }}>
-        Kendi ücretsiz Vercel sunucun üzerinden sorulara uygulama içinde AI cevap verir ve her sabah tek bir özet bildirimi gelir
-        (bugün çıkan bölümler, yenilenecek üyelikler, tekrar kartları). Sunucu, senkron anahtarınla yetki kontrolü yapar.
+        Her sabah tek bir özet bildirimi gelir: bugün çıkan bölümler, yenilenecek üyelikler ve tekrar kartları.
       </p>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); run(() => setApiUrl(input || null), input ? 'Sunucu adresi kaydedildi.' : 'Sunucu adresi kaldırıldı.'); }}>
-        <Field label="Sunucu adresi" wide>
-          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="https://cultura-xxx.vercel.app"
-            inputMode="url" autoCapitalize="off" autoComplete="off" spellCheck={false} />
-        </Field>
-        <div className="field wide row"><button className="btn" disabled={busy || input === url}>Kaydet</button></div>
-      </form>
       {url && (
         <p className="small">
           Durum: {status === null ? 'kontrol ediliyor…' : !status.ok ? <b style={{ color: 'var(--danger)' }}>sunucuya ulaşılamadı</b>
-            : status.ai ? <b style={{ color: 'var(--primary)' }}>bağlı · AI hazır ({status.model})</b> : <b>bağlı · Gemini anahtarı eksik</b>}
+            : <b style={{ color: 'var(--primary)' }}>bağlı</b>}
         </p>
       )}
       {url && !synced && <p className="small" style={{ color: 'var(--danger)' }}>Önce yukarıdan cihazlar arası senkronu bağla.</p>}
@@ -64,8 +56,16 @@ export default function ServerCard() {
         </div>
       )}
       {msg && <p className="small" role="status" style={{ color: msg.ok ? 'var(--primary)' : 'var(--danger)' }}>{msg.text}</p>}
+      <details><summary className="small muted">Sunucu adresi</summary>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); run(() => setApiUrl(input || null), input ? 'Sunucu adresi kaydedildi.' : 'Sunucu adresi kaldırıldı.'); }}>
+        <Field label="Sunucu adresi" wide>
+          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="https://cultura-xxx.vercel.app"
+            inputMode="url" autoCapitalize="off" autoComplete="off" spellCheck={false} />
+        </Field>
+        <div className="field wide row"><button className="btn" disabled={busy || input === url}>Kaydet</button></div>
+      </form>
+      </details>
       <p className="small muted" style={{ marginBottom: 0 }}>
-        Sorular Vercel'in ücretsiz aylık AI kredisiyle Google Gemini'ye gider. Notların yalnızca “Kendi notlarımı da ekle” işaretlersen gider.
         Bildirimleri açtığında sabah özetini hazırlayabilmek için senkron anahtarın sunucuda şifreli saklanır.
       </p>
     </div>

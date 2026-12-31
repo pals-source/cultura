@@ -15,7 +15,7 @@ export default function TmdbCard() {
       <h2 style={{ marginTop: 0 }}>Film ve dizi bilgisi</h2>
       {has ? (
         <div className="spread">
-          <span className="small">TMDB bağlı. Film ve dizi eklerken “bul” kutusunu kullanabilirsin.</span>
+          <span className="small">TMDB bağlı. Afişler, konular ve bölüm adları buradan gelir.</span>
           <button className="btn danger" onClick={async () => { await setTmdbKey(null); setHas(false); }}>Kaldır</button>
         </div>
       ) : (

@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Title from '../components/Title';
+import { PageHeader, Segmented } from '../components/ui';
 import { db } from '../db/db';
 import { money, summarize } from '../lib/money';
 import { computeStats, yearsWithData } from '../lib/stats';
@@ -27,13 +28,10 @@ export default function Stats() {
 
   return (
     <section className="stack">
-      <Link to="/" className="back">‹ Ana sayfa</Link>
-      <div className="spread">
-        <h1 style={{ margin: 0 }}>İstatistik</h1>
-        <select style={{ width: 'auto' }} value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Yıl">
+      <PageHeader title="İstatistik" back={{ to: '/', label: 'Bugün' }} actions={
+        <select className="pill-select" value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Yıl">
           {years.map((y) => <option key={y}>{y}</option>)}
-        </select>
-      </div>
+        </select>} />
 
       <div className="stats">
         <Tile n={s.books} label="kitap bitti" sub={s.pages ? `${s.pages.toLocaleString('tr-TR')} sayfa` : undefined} />
@@ -49,10 +47,7 @@ export default function Stats() {
       <div className="card">
         <div className="spread">
           <h2 style={{ margin: 0 }}>Aylara göre</h2>
-          <div className="chips" style={{ margin: 0 }}>
-            <button className={'chip' + (metric === 'done' ? ' on' : '')} onClick={() => setMetric('done')}>Bitenler</button>
-            <button className={'chip' + (metric === 'episodes' ? ' on' : '')} onClick={() => setMetric('episodes')}>Bölümler</button>
-          </div>
+          <div style={{ width: 200, marginBottom: -16 }}><Segmented label="Ölçü" value={metric} onChange={setMetric} options={{ done: 'Bitenler', episodes: 'Bölümler' }} /></div>
         </div>
         <div className="bars" role="img" aria-label={`${year} aylık ${metric === 'done' ? 'biten içerik' : 'izlenen bölüm'} sayısı`} onMouseLeave={() => setTip(null)}>
           {s.monthly.map((m) => (
