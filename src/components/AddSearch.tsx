@@ -21,11 +21,11 @@ const FILTERS: Record<Exclude<Filter, ''>, string> = { book: 'Kitap', film: 'Fil
 interface Result { key: string; type: ContentType; title: string; local?: string; sub: string; img?: string; book?: BookHit; media?: MediaHit }
 
 /** Tam ekran ekleme: arama çubuğu doğrudan açılır, yazdıkça kitap + film + dizi sonuçları gelir. */
-export default function AddSearch({ initialType, onClose }: { initialType?: ContentType; onClose: () => void }) {
+export default function AddSearch({ initialType, initialQuery = '', onClose }: { initialType?: ContentType; initialQuery?: string; onClose: () => void }) {
   const nav = useNavigate();
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(initialQuery);
   const [filter, setFilter] = useState<Filter>(initialType === 'book' || initialType === 'film' || initialType === 'series' ? initialType : '');
   const [results, setResults] = useState<Result[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -118,7 +118,7 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
         </div>
 
         {!hasTmdb && filter !== 'book' && (
-          <p className="small muted">Film ve dizi araması için <Link to="/ayarlar/film-dizi" onClick={onClose}>Ayarlar</Link>'dan TMDB anahtarını gir.</p>
+          <p className="small" style={{ color: 'var(--danger)' }}>Bu cihazda film ve dizi aranamıyor, yalnızca kitaplar çıkar. <Link to="/ayarlar/film-dizi" onClick={onClose}>TMDB anahtarını gir</Link></p>
         )}
 
         {inArchive.length > 0 && (

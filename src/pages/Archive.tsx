@@ -110,7 +110,9 @@ function ArchiveList() {
         <div className="card empty-state"><h2>Arşivin boş</h2><p>Kitap, film ve dizilerini ekledikçe kapaklarıyla burada dizilir.</p>
           <button className="btn primary" onClick={() => add()}><Icon name="search" size={18} />Ara ve ekle</button></div>
       ) : items.length === 0 ? (
-        <div className="empty-state"><h2>Sonuç yok</h2><p>Bu arama ve süzgeçle eşleşen içerik bulunamadı.</p><button className="btn" onClick={clear}>Süzgeçleri temizle</button></div>
+        <div className="empty-state"><h2>Sonuç yok</h2><p>Bu arama ve süzgeçle eşleşen içerik bulunamadı.</p>
+          {q.trim() && <button className="btn primary" style={{ marginBottom: 10 }} onClick={() => add(type === 'book' || type === 'film' || type === 'series' ? type : undefined, q.trim())}><Icon name="search" size={18} />“{q.trim()}” ara ve ekle</button>}
+          <button className="btn" onClick={clear}>Süzgeçleri temizle</button></div>
       ) : (
         <div className="wall">
           {items.map((c) => {

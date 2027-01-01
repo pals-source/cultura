@@ -1,6 +1,6 @@
 import { db } from '../db/db';
 import { addSeason, hasEnded, syncSeriesProgress } from '../db/content';
-import { today } from './text';
+import { normalize, today } from './text';
 import type { AirEp, Airing } from '../db/types';
 
 /* TMDB: film / dizi / belgesel bilgisi. Anahtar her cihazda yerel saklanır. */
@@ -78,19 +78,64 @@ export function mapSearch(j: SearchRes, kind?: 'movie' | 'tv'): MediaHit[] {
   });
 }
 
+/** TMDB "ı" ile "i"yi ayrı harf sayar. Türkçe harfsiz yazılanı ünlü uyumuna göre düzeltir: "yeralti" → "yeraltı". */
+export function dotless(q: string): string {
+  let back = false;
+  return [...q.toLocaleLowerCase('tr')].map((c) => {
+    if (c === ' ') back = false;
+    else if (c === 'i') return back ? 'ı' : c;
+    else if ('aıou'.includes(c)) back = true;
+    else if ('eöü'.includes(c)) back = false;
+    return c;
+  }).join('');
+}
+
+/** Aranacak yazımlar: yazılan, "ı"lı hali ve ayrı yazılmış iki kelimenin bitişiği ("yer altı" → "yeraltı"). */
+export function spellings(query: string): string[] {
+  const q = query.trim().replace(/\s+/g, ' ');
+  const words = q.split(' ');
+  const all = [q, dotless(q), ...(words.length === 2 ? [dotless(words.join(''))] : [])];
+  return all.filter((x, i) => all.findIndex((y) => y.toLocaleLowerCase('tr') === x.toLocaleLowerCase('tr')) === i);
+}
+
+const squash = (s?: string) => normalize(s).replace(/[^\p{L}\p{N}]+/gu, '');
+
+const isExact = (query: string, h: MediaHit) => [h.title, h.originalTitle].some((t) => squash(t) === squash(query));
+
+/** Adı tam tutanlar en üstte (yenisi önce), sonra o adla başlayanlar; gerisi TMDB sırasıyla. */
+export function rankHits(query: string, hits: MediaHit[]): MediaHit[] {
+  const q = squash(query);
+  const score = (h: MediaHit) => {
+    const names = [squash(h.title), squash(h.originalTitle)];
+    return isExact(query, h) ? 0 : names.some((n) => n.startsWith(q)) ? 1 : 2;
+  };
+  return hits.map((h, i) => ({ h, i, s: score(h) }))
+    .sort((a, b) => a.s - b.s || (a.s === 0 ? (b.h.year ?? 0) - (a.h.year ?? 0) : 0) || a.i - b.i).map((x) => x.h);
+}
+
 export async function searchMedia(query: string, kind?: 'movie' | 'tv'): Promise<MediaHit[]> {
-  const path = kind ? `search/${kind}` : 'search/multi';
-  const params = { query: query.trim(), include_adult: 'false' };
-  // Türkçe ve İngilizce aramayı birlikte yap: Türkçe ad + (yoksa) İngilizce afiş
-  const [tr, en] = await Promise.allSettled([tmdb<SearchRes>(path, params), tmdb<SearchRes>(path, { ...params, language: 'en-US' })]);
-  if (tr.status === 'rejected' && en.status === 'rejected') throw tr.reason;
-  const trHits = tr.status === 'fulfilled' ? mapSearch(tr.value, kind) : [];
-  const enHits = en.status === 'fulfilled' ? mapSearch(en.value, kind) : [];
-  const enBy = new Map(enHits.map((h) => [`${h.kind}${h.tmdbId}`, h]));
-  const merged: MediaHit[] = trHits.map((h) => ({ ...h, poster: h.poster ?? enBy.get(`${h.kind}${h.tmdbId}`)?.poster }));
-  const seen = new Set(merged.map((h) => `${h.kind}${h.tmdbId}`));
-  for (const h of enHits) if (!seen.has(`${h.kind}${h.tmdbId}`)) merged.push(h);
-  return merged.slice(0, 12);
+  // Film ve dizi ayrı aranır: karışık aramada kişiler ve filmler dizileri listeden düşürebiliyor.
+  const kinds = kind ? [kind] : (['movie', 'tv'] as const);
+  const find = async (k: 'movie' | 'tv', q: string, language: string) => mapSearch(await tmdb<SearchRes>(`search/${k}`, { query: q, include_adult: 'false', language }), k);
+  const [typed, ...others] = spellings(query);
+  const lists = (await Promise.all(kinds.map(async (k) => {
+    // Türkçe ve İngilizce aramayı birlikte yap: Türkçe ad + (yoksa) İngilizce afiş
+    const first = await Promise.allSettled([find(k, typed, 'tr-TR'), find(k, typed, 'en-US')]);
+    // Adı tam tutan yoksa öteki yazımlar da aranır
+    const exact = first.some((l) => l.status === 'fulfilled' && l.value.some((h) => isExact(query, h)));
+    return exact ? first : [...first, ...(await Promise.allSettled(others.map((q) => find(k, q, 'tr-TR'))))];
+  }))).flat();
+  const ok = lists.flatMap((l) => (l.status === 'fulfilled' ? [l.value] : []));
+  if (!ok.length) throw (lists[0] as PromiseRejectedResult).reason;
+  const by = new Map<string, MediaHit>();
+  // Listeler sırayla harmanlanır ki film ve diziler iç içe gelsin
+  for (let i = 0; i < Math.max(...ok.map((l) => l.length)); i++) for (const l of ok) {
+    const h = l[i];
+    if (!h) continue;
+    const id = `${h.kind}${h.tmdbId}`;
+    by.set(id, by.has(id) ? { ...by.get(id)!, poster: by.get(id)!.poster ?? h.poster } : h);
+  }
+  return rankHits(query, [...by.values()]).slice(0, 20);
 }
 
 interface Credits { cast?: { name: string; order: number }[]; crew?: { name: string; job: string }[] }
