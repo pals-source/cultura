@@ -1,4 +1,5 @@
-import { type CSSProperties, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type PointerEvent, type ReactNode, createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { CONTENT_TYPES, type ContentType } from '../db/types';
 import { displayTitle } from '../lib/text';
@@ -65,16 +66,30 @@ export function useStuck() {
   return [setEl, stuck] as const;
 }
 
+/** Üst çubuğun yeri: kayan alanın dışında (App kurar). */
+export const BarSlot = createContext<HTMLElement | null>(null);
+
+export function TopBar({ title, stuck, back, actions }: { title: string; stuck: boolean; back?: { to: string; label: string }; actions?: ReactNode }) {
+  const slot = useContext(BarSlot);
+  return (
+    <>
+      <div className="topbar-space" />
+      {slot && createPortal(
+        <div className={'topbar' + (stuck ? ' stuck' : '')}>
+          <div className="topbar-side">{back && <BackLink {...back} />}</div>
+          <span className="topbar-title" aria-hidden>{title}</span>
+          <div className="topbar-side end">{actions}</div>
+        </div>, slot)}
+    </>
+  );
+}
+
 /** Büyük başlık; kaydırınca üstteki saydam çubuğa küçülür. */
 export function PageHeader({ title, eyebrow, back, actions }: { title: string; eyebrow?: string; back?: { to: string; label: string }; actions?: ReactNode }) {
   const [ref, stuck] = useStuck();
   return (
     <>
-      <div className={'topbar' + (stuck ? ' stuck' : '')}>
-        <div className="topbar-side">{back && <BackLink {...back} />}</div>
-        <span className="topbar-title" aria-hidden>{title}</span>
-        <div className="topbar-side end">{actions}</div>
-      </div>
+      <TopBar title={title} stuck={stuck} back={back} actions={actions} />
       <header className="large-title">
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1 ref={ref}>{title}</h1>

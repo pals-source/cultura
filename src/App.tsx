@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import AddSearch from './components/AddSearch';
 import { AddContext } from './components/add';
 import JobNotice from './components/JobNotice';
 import Icon from './components/Icon';
+import { BarSlot } from './components/ui';
 import { activeTab, MORE, NAV } from './nav';
 import type { ContentType } from './db/types';
 import Archive from './pages/Archive';
@@ -17,10 +18,14 @@ import Stats from './pages/Stats';
 import Subscriptions from './pages/Subscriptions';
 
 /** Yeni sayfa baştan açılır; geri dönünce kaldığın yer korunur. */
-function ScrollMemory() {
+function ScrollMemory({ area }: { area: RefObject<HTMLDivElement | null> }) {
   const { pathname, key } = useLocation();
   const type = useNavigationType();
   useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    // Klavyeyle kaydırma çalışsın diye odak boştaysa kayan alana geçer
+    if (document.activeElement === document.body) el.focus({ preventScroll: true });
     const k = `scroll:${key}:${pathname}`;
     history.scrollRestoration = 'manual';
     let raf = 0;
@@ -28,14 +33,27 @@ function ScrollMemory() {
       const y = Number(sessionStorage.getItem(k) ?? 0);
       let n = 0;
       // Liste veritabanından geldiği için sayfa birkaç kare sonra uzar
-      const go = () => { window.scrollTo(0, y); if (Math.abs(window.scrollY - y) > 2 && n++ < 30) raf = requestAnimationFrame(go); };
+      const go = () => { el.scrollTop = y; if (Math.abs(el.scrollTop - y) > 2 && n++ < 30) raf = requestAnimationFrame(go); };
       go();
-    } else window.scrollTo(0, 0);
-    const save = () => { try { sessionStorage.setItem(k, String(window.scrollY)); } catch { /* ignore */ } };
-    window.addEventListener('scroll', save, { passive: true });
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('scroll', save); };
-  }, [pathname, key, type]);
+    } else el.scrollTop = 0;
+    const save = () => { try { sessionStorage.setItem(k, String(el.scrollTop)); } catch { /* ignore */ } };
+    el.addEventListener('scroll', save, { passive: true });
+    return () => { cancelAnimationFrame(raf); el.removeEventListener('scroll', save); };
+  }, [pathname, key, type, area]);
   return null;
+}
+
+/** iOS klavye için pencereyi yukarı iter ve kapanınca bazen geri almaz; belge kaymadığından her zaman 0'da durmalı. */
+function useKeyboardReset() {
+  useEffect(() => {
+    let t = 0;
+    const reset = () => {
+      clearTimeout(t);
+      t = window.setTimeout(() => { if (!document.activeElement?.matches('input, textarea, select') && window.scrollY) window.scrollTo(0, 0); }, 120);
+    };
+    document.addEventListener('focusout', reset);
+    return () => { clearTimeout(t); document.removeEventListener('focusout', reset); };
+  }, []);
 }
 
 /** İçerik sayfası hangi sekmeden açıldıysa o sekme seçili kalır; geri dönülen sayfa da kendi sekmesini hatırlar. */
@@ -50,12 +68,18 @@ function useTab() {
 
 export default function App() {
   const tab = useTab();
+  const area = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  useKeyboardReset();
   const link = (to: string, cls = '') => ({ to, className: `nav-link${cls}${to === tab ? ' active' : ''}`, 'aria-current': to === tab ? 'page' as const : undefined });
   const [adding, setAdding] = useState<{ type?: ContentType } | null>(null);
   return (
     <AddContext.Provider value={(type) => setAdding({ type })}>
-      <ScrollMemory />
-      <main className="main">
+      <BarSlot.Provider value={bar}>
+      <ScrollMemory area={area} />
+      {/* Yalnızca .scroller kayar. Çubuklar onun dışında durduğu için iOS kaydırırken onları yerinden oynatamaz. */}
+      <div className="topslot" ref={setBar} />
+      <div className="scroller" ref={area} tabIndex={-1}><main className="main">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/kesfet" element={<Discover />} />
@@ -67,7 +91,7 @@ export default function App() {
           <Route path="/takvim" element={<Calendar />} />
           <Route path="/yol" element={<RoadMode />} />
         </Routes>
-      </main>
+      </main></div>
       <div className="dock">
         <div className="brand">Cultura</div>
         <nav className="tabbar" aria-label="Ana menü">
@@ -81,6 +105,7 @@ export default function App() {
       </div>
       <JobNotice />
       {adding && <AddSearch initialType={adding.type} onClose={() => setAdding(null)} />}
+      </BarSlot.Provider>
     </AddContext.Provider>
   );
 }
