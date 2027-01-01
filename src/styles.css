@@ -38,7 +38,8 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* ---------- İskelet ---------- */
-.main { max-width: 1120px; margin: 0 auto; padding: 0 var(--gut) calc(112px + env(safe-area-inset-bottom)); }
+/* En az ekran boyu: sayfa değişirken içerik bir an boşalınca iOS'ta alt çubuk oynamasın */
+.main { min-height: 100vh; min-height: 100dvh; max-width: 1120px; margin: 0 auto; padding: 0 var(--gut) calc(112px + env(safe-area-inset-bottom)); }
 .dock { position: fixed; z-index: 20; left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom) * .6); display: flex; justify-content: center; gap: 10px; padding: 0 14px; pointer-events: none; }
 .dock > * { pointer-events: auto; }
 .tabbar, .dock-add { background: var(--bar); backdrop-filter: blur(26px) saturate(180%); -webkit-backdrop-filter: blur(26px) saturate(180%); box-shadow: var(--shadow), inset 0 0 0 .5px var(--bar-edge); }
@@ -95,12 +96,18 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 /* Devam et kartı */
 .now { width: min(330px, 84vw); display: flex; gap: 14px; background: var(--surface); border-radius: var(--radius); padding: 14px; text-decoration: none; color: inherit; transition: transform .18s var(--spring); }
 .shelf.single .now { width: 100%; max-width: 520px; }
-.now .poster { width: 84px; flex: none; align-self: flex-start; }
+.now .poster { width: 84px; flex: none; }
 .now-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .now-title { font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.now-body .progress { margin: auto 0 10px; }
-.platforms { display: flex; align-items: center; gap: 7px; margin: 7px 0 10px; font-size: .8125rem; line-height: 1.3; color: var(--muted); }
-.platforms img { width: 24px; height: 24px; border-radius: 6px; flex: none; box-shadow: 0 0 0 .5px var(--border); }
+.now-body .progress { flex: none; margin: auto 0 10px; }
+.now-body .tile-sub { flex: none; }
+.now-body .tile-sub:not(.thin) { margin-bottom: 9px; }
+.now-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; }
+.now-foot > .btn { flex: none; }
+.now-foot > .link { line-height: 1.25; }
+.platforms { flex: 1 1 24px; min-width: 24px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; height: 24px; overflow: hidden; }
+.platforms.text { display: block; height: auto; text-align: right; white-space: nowrap; text-overflow: ellipsis; font-size: .8125rem; color: var(--muted); }
+.platforms img { width: 24px; height: 24px; border-radius: 6px; flex: none; border: .5px solid var(--border); }
 
 /* Öne çıkan öneri kartı */
 .feature { width: min(300px, 78vw); display: flex; flex-direction: column; background: var(--surface); border: 0; border-radius: var(--radius); padding: 14px; text-align: left; cursor: pointer; transition: transform .18s var(--spring); }

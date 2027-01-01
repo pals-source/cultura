@@ -14,3 +14,9 @@ export const MORE: { to: string; label: string; icon: IconName; tone: string }[]
   { to: '/yol', label: 'Yol modu', icon: 'headphones', tone: 'purple' },
   { to: '/ayarlar', label: 'Ayarlar', icon: 'gear', tone: 'gray' },
 ];
+
+/** Seçili sekme. İçerik sayfası (/arsiv/:id) kendi sekmesini değiştirmez; önceki sekme bilinmiyorsa Arşiv'dir. */
+export function activeTab(pathname: string, previous?: string): string {
+  const root = '/' + (pathname.split('/')[1] ?? '');
+  return root === '/arsiv' && /^\/arsiv\/[^/]+/.test(pathname) ? previous ?? root : root;
+}

@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import { NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import AddSearch from './components/AddSearch';
 import { AddContext } from './components/add';
 import Icon from './components/Icon';
-import { MORE, NAV } from './nav';
+import { activeTab, MORE, NAV } from './nav';
 import type { ContentType } from './db/types';
 import Archive from './pages/Archive';
 import Calendar from './pages/Calendar';
@@ -37,7 +37,19 @@ function ScrollMemory() {
   return null;
 }
 
+/** İçerik sayfası hangi sekmeden açıldıysa o sekme seçili kalır; geri dönülen sayfa da kendi sekmesini hatırlar. */
+function useTab() {
+  const { pathname, key } = useLocation();
+  const seen = useRef(new Map<string, string>());
+  const last = useRef<string | undefined>(undefined);
+  const tab = seen.current.get(key + pathname) ?? activeTab(pathname, last.current);
+  useEffect(() => { seen.current.set(key + pathname, tab); last.current = tab; }, [key, pathname, tab]);
+  return tab;
+}
+
 export default function App() {
+  const tab = useTab();
+  const link = (to: string, cls = '') => ({ to, className: `nav-link${cls}${to === tab ? ' active' : ''}`, 'aria-current': to === tab ? 'page' as const : undefined });
   const [adding, setAdding] = useState<{ type?: ContentType } | null>(null);
   return (
     <AddContext.Provider value={(type) => setAdding({ type })}>
@@ -59,10 +71,10 @@ export default function App() {
         <div className="brand">Cultura</div>
         <nav className="tabbar" aria-label="Ana menü">
           {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.to === '/'} className="nav-link"><Icon name={n.icon} size={24} />{n.label}</NavLink>
+            <Link key={n.to} {...link(n.to)}><Icon name={n.icon} size={24} />{n.label}</Link>
           ))}
           <span className="side-only side-label">Daha fazla</span>
-          {MORE.map((n) => <NavLink key={n.to} to={n.to} className="nav-link side-only"><Icon name={n.icon} size={22} />{n.label}</NavLink>)}
+          {MORE.map((n) => <Link key={n.to} {...link(n.to, ' side-only')}><Icon name={n.icon} size={22} />{n.label}</Link>)}
         </nav>
         <button className="dock-add" onClick={() => setAdding({})} aria-label="Ara ve ekle"><Icon name="search" size={24} /><span>Ara ve ekle</span></button>
       </div>
