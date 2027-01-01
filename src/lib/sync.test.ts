@@ -69,4 +69,16 @@ describe('senkron birleştirme', () => {
     expect(await db.contents.count()).toBe(1);
     expect(await db.tombstones.count()).toBe(0);
   });
+
+  it('yedekten sonra eklenenler geri yüklemeden sonra senkronla geri gelmez', async () => {
+    const old = await createContent({ type: 'book', title: 'Yedekte', status: 'planned', progress: 0 });
+    const gone = await createContent({ type: 'book', title: 'Yedekten sonra silinen', status: 'planned', progress: 0 });
+    const b = await exportBackup();
+    await db.contents.delete(gone); await flushTombstones();
+    await createContent({ type: 'film', title: 'Sonradan', status: 'planned', progress: 0 });
+    const remote = await readLocal();
+    await restoreBackup(b);
+    const m = merge(await readLocal(), remote);
+    expect(m.data.contents.map((c) => c.id).sort()).toEqual([old, gone].sort());
+  });
 });

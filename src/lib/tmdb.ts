@@ -1,5 +1,6 @@
 import { db } from '../db/db';
-import { addSeason } from '../db/content';
+import { addSeason, hasEnded, syncSeriesProgress } from '../db/content';
+import { today } from './text';
 import type { AirEp, Airing } from '../db/types';
 
 /* TMDB: film / dizi / belgesel bilgisi. Anahtar her cihazda yerel saklanır. */
@@ -181,7 +182,7 @@ export async function refreshAiring(force = false) {
       if (d.airing?.next) {
         try {
           const se = await tmdb<{ episodes?: { air_date?: string; episode_number: number; season_number: number; name?: string }[] }>(`tv/${c.externalIds!.tmdb!.split('/')[1]}/season/${d.airing.next.season}`);
-          const todayIso = new Date().toISOString().slice(0, 10);
+          const todayIso = today();
           d.airing.upcoming = (se.episodes ?? []).filter((e) => e.air_date && e.air_date >= todayIso)
             .map((e) => ({ date: e.air_date!, season: e.season_number, episode: e.episode_number, name: e.name })).slice(0, 20);
         } catch { /* yalnızca sıradaki bölüm bilinir */ }
@@ -190,6 +191,8 @@ export async function refreshAiring(force = false) {
       // Bitmiş sayılan dizide yeni bölüm çıktıysa tekrar "devam ediyor"a al
       if (c.status === 'completed' && d.airing?.lastAired && hasUnwatchedAired(await episodesState(c.id), d.airing.lastAired)) patch.status = 'in_progress';
       await db.contents.update(c.id, patch);
+      // Bütün bölümleri izlenmiş dizinin bittiği açıklandıysa tamamlandı say
+      if (c.airing && !hasEnded(c.airing) && hasEnded(d.airing)) await syncSeriesProgress(c.id, true);
     } catch { /* sonra tekrar */ }
   }
 }

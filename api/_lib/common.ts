@@ -81,7 +81,7 @@ export async function writeRepoFile(path: string, data: unknown, sha: string | u
 
 /* Sunucu durumu: özel Blob deposunda tek dosya. Anahtarlar sunucu sırrıyla şifreli saklanır. */
 export interface StoredSub { deviceId: string; name?: string; subscription: { endpoint: string; keys?: Record<string, string> }; at: string }
-export interface ServerState { subs: StoredSub[]; dataToken?: string; tmdbKey?: string; geminiKey?: string; trends?: { at: string; groups: unknown[] } }
+export interface ServerState { subs: StoredSub[]; dataToken?: string; tmdbKey?: string; geminiKey?: string; trends?: { at: string; groups: unknown[] }; digestSent?: string }
 const STATE = 'cultura/state.json';
 
 export async function readState(): Promise<ServerState> {

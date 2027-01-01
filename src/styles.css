@@ -255,7 +255,7 @@ input[type='range'] { accent-color: var(--primary); }
 .quick { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
 .quick .q { position: relative; border-radius: 16px; background: var(--surface); min-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 0; font-size: .9375rem; font-weight: 600; cursor: pointer; padding: 6px; color: var(--text); }
 .quick .q small { font-size: .75rem; font-weight: 500; color: var(--muted); }
-.quick .q select { position: absolute; inset: 0; opacity: 0; height: 100%; cursor: pointer; }
+.quick .q select, .quick .q input { position: absolute; inset: 0; opacity: 0; height: 100%; cursor: pointer; }
 .quick .q:focus-within { outline: 3px solid color-mix(in srgb, var(--primary) 55%, transparent); }
 .eps .ep { position: relative; display: flex; gap: 12px; padding: 12px 16px 12px 8px; align-items: flex-start; }
 .eps .ep + .ep { border-top: .5px solid var(--border); }
@@ -373,3 +373,8 @@ details summary { cursor: pointer; }
 .faces { list-style: none; display: flex; gap: 14px; overflow-x: auto; margin: 4px -16px 14px; padding: 2px 16px; scrollbar-width: none; }
 .faces li { width: 76px; flex: none; text-align: center; font-size: .8125rem; line-height: 1.25; } .faces b, .faces small { display: block; overflow-wrap: anywhere; } .faces small { color: var(--muted); font-size: .75rem; }
 .faces img { width: 68px; height: 68px; border-radius: 50%; object-fit: cover; object-position: 50% 20%; background: var(--surface-2); margin: 0 auto 6px; display: block; }
+
+/* Bugün ekranında ilgilenilmesi gereken sorun */
+.notice { margin-bottom: 24px; box-shadow: inset 0 0 0 1.5px var(--danger); }
+.notice p { margin: 4px 0 0; }
+.notice .btn { margin-top: 12px; }

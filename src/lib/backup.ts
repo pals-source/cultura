@@ -1,4 +1,4 @@
-import { db, SCHEMA_VERSION, TABLES, withoutTracking, type TableName } from '../db/db';
+import { db, flushTombstones, SCHEMA_VERSION, SYNC_TABLES, TABLES, withoutTracking, type TableName } from '../db/db';
 
 export const BACKUP_APP = 'cultura';
 
@@ -63,12 +63,24 @@ export function parseBackup(text: string): Backup {
 
 /** Tüm veriyi yedekle değiştirir. Tek işlem: hata olursa mevcut veri korunur. */
 export async function restoreBackup(b: Backup) {
+  await flushTombstones();
   const tables = [...TABLES.map((t) => db.table(t)), db.tombstones];
-  const stamp = Date.now();
+  let stamp = Date.now();
   // Geri yüklenen veri bu cihazın en güncel hâli sayılır (senkronda diğer cihazlara yayılır)
   await withoutTracking(() => db.transaction('rw', tables, async () => {
-    await db.tombstones.clear();
+    // Saati ileri bir cihazdan gelmiş kayıtlar da geride kalsın
+    const before = new Map<TableName, string[]>();
+    for (const t of SYNC_TABLES) {
+      const old = (await db.table(t).toArray()) as { id: string; _u?: number }[];
+      before.set(t, old.map((r) => r.id));
+      for (const r of old) stamp = Math.max(stamp, (r._u ?? 0) + 1);
+    }
     for (const t of TABLES) {
+      const keep = new Set(((b.data[t] ?? []) as { id?: string }[]).map((r) => r.id));
+      // Yedekte olmayanların silindiği diğer cihazlara da bildirilir; yoksa senkron onları geri getirir
+      const gone = (before.get(t) ?? []).filter((id) => !keep.has(id));
+      if (gone.length) await db.tombstones.bulkPut(gone.map((id) => ({ key: `${t}:${id}`, table: t, id, at: stamp })));
+      await db.tombstones.bulkDelete([...keep].map((id) => `${t}:${id}`));
       await db.table(t).clear();
       const rows = ((b.data[t] ?? []) as object[]).map((r) => (t === 'settings' ? r : { ...r, _u: stamp }));
       if (rows.length) await db.table(t).bulkAdd(rows);

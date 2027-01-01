@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { connect, getConfig, getSyncState, setConfig, subscribeSync, syncNow, type SyncConfig, type SyncState } from '../lib/sync';
+import { enablePush, pushState } from '../lib/server';
 import { Field } from './ui';
 
 export function useSyncState() {
@@ -18,6 +19,18 @@ export default function SyncCard() {
   const [err, setErr] = useState('');
 
   useEffect(() => { getConfig().then(setCfg); }, [s.status]);
+
+  /** Süresi dolan anahtarın yerine yenisi; tutmazsa eski bağlantı bozulmaz. */
+  async function renew(e: FormEvent) {
+    e.preventDefault();
+    setErr(''); setBusy(true);
+    try {
+      await connect({ repo: cfg!.repo, token: form.token });
+      setForm({ repo: '', token: '' });
+      // Sabah özeti için sunucuda duran anahtar da yenilensin
+      if ((await pushState().catch(() => 'off')) === 'on') await enablePush().catch(() => {});
+    } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -49,6 +62,19 @@ export default function SyncCard() {
             {s.status === 'offline' && `Çevrimdışı. İnternet gelince eşitlenecek.${s.at ? ` Son: ${fmt(s.at)}` : ''}`}
             {s.status === 'error' && `Eşitlenemedi: ${s.error}`}
           </p>
+          {s.error && (
+            <form className="form" style={{ marginBottom: 12 }} onSubmit={renew}>
+              <Field label="Yeni erişim anahtarı (github_pat_…)" wide>
+                <input type="password" value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })}
+                  autoComplete="off" autoCapitalize="off" spellCheck={false} required />
+              </Field>
+              <div className="field wide row">
+                <button className="btn primary" disabled={busy}>{busy ? 'Deneniyor…' : 'Anahtarı değiştir'}</button>
+                <a className="btn" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">Anahtarı GitHub'da yenile</a>
+              </div>
+              {err && <p className="small field wide" role="alert" style={{ color: 'var(--danger)', margin: 0 }}>{err}</p>}
+            </form>
+          )}
           <div className="row">
             <button className="btn primary" disabled={s.status === 'syncing'} onClick={() => syncNow()}>Şimdi eşitle</button>
             <button className="btn danger" onClick={async () => {

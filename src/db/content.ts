@@ -1,5 +1,6 @@
 import { db, newId, now } from './db';
-import type { BookEdition, Content, Episode, Quote, Status } from './types';
+import { today } from '../lib/text';
+import type { Airing, BookEdition, Content, Episode, Quote, Status, WatchEvent } from './types';
 
 export type ContentInput = Omit<Content, 'id' | 'createdAt' | 'updatedAt'>;
 
@@ -28,8 +29,12 @@ export async function updateContent(id: string, patch: Partial<Content>) {
   await db.contents.update(id, { ...applyRules(patch), updatedAt: now() });
 }
 
+/** Durum değişikliği. Tamamlanan içeriğe bugünün tarihi yazılır; kullanıcı değiştirebilir ya da silebilir. */
 export async function setStatus(id: string, status: Status) {
-  await updateContent(id, { status });
+  const c = await db.contents.get(id);
+  if (!c) return;
+  await updateContent(id, status === 'completed' ? { status, endDate: c.endDate ?? today() } : { status });
+  if (status === 'completed' && c.type === 'series') await fillWatched(id);
 }
 
 export async function deleteContent(id: string) {
@@ -82,12 +87,43 @@ export async function addQuote(contentId: string, text: string, location?: strin
 
 /* ---------- Dizi ---------- */
 
+/** Her cihazda aynı çıkan kimlik: iki cihaz aynı yeni bölümü eklerse senkronda tek kayıt olur. */
+const episodeKey = (contentId: string, season: number, n: number) => `${contentId}:${season}:${n}`;
+
+export const isAired = (airing: Airing | undefined, e: Pick<Episode, 'season' | 'number'>) => {
+  const l = airing?.lastAired;
+  return !l || e.season < l.season || (e.season === l.season && e.number <= l.episode);
+};
+
+/** Yayını bitmiş dizi: yeni bölüm beklenmez. */
+export const hasEnded = (airing?: Airing) => airing?.status === 'Ended' || airing?.status === 'Canceled';
+
+async function seriesState(contentId: string) {
+  const [c, eps, events] = await Promise.all([
+    db.contents.get(contentId),
+    db.episodes.where('contentId').equals(contentId).toArray(),
+    db.watchEvents.where('contentId').equals(contentId).toArray(),
+  ]);
+  return { c, eps, events, watched: new Set(events.map((w) => w.episodeId)) };
+}
+
+/** "İzledim" denen dizide yayınlanmış bölümleri izlenmiş sayar.
+ * Hiç bölüm takibi yoksa ne zaman izlendiği bilinmez: tarih boş kalır, istatistiği şişirmez. */
+export async function fillWatched(contentId: string) {
+  const { c, eps, events, watched } = await seriesState(contentId);
+  if (!c) return;
+  const date = events.length ? now() : '';
+  const add: WatchEvent[] = eps.filter((e) => isAired(c.airing, e) && !watched.has(e.id))
+    .map((e) => ({ id: `seen:${e.id}`, contentId, episodeId: e.id, date, ...(date && c.duration ? { minutes: c.duration } : {}) }));
+  if (add.length) await db.watchEvents.bulkPut(add);
+}
+
 export async function addSeason(contentId: string, season: number, count: number) {
   const existing = await db.episodes.where('contentId').equals(contentId).toArray();
   const have = new Set(existing.filter((e) => e.season === season).map((e) => e.number));
   const add: Episode[] = [];
-  for (let n = 1; n <= count; n++) if (!have.has(n)) add.push({ id: newId(), contentId, season, number: n });
-  await db.episodes.bulkAdd(add);
+  for (let n = 1; n <= count; n++) if (!have.has(n)) add.push({ id: episodeKey(contentId, season, n), contentId, season, number: n });
+  await db.episodes.bulkPut(add);
 }
 
 export async function deleteSeason(contentId: string, season: number) {
@@ -102,8 +138,9 @@ export async function deleteSeason(contentId: string, season: number) {
 
 /** Bölümü izlendi olarak işaretler (tekrar izleme yeni olay ekler). */
 export async function watchEpisode(contentId: string, episodeId: string, minutes?: number) {
+  const first = !(await db.watchEvents.where('episodeId').equals(episodeId).count());
   await db.watchEvents.add({ id: newId(), contentId, episodeId, date: now(), minutes });
-  await syncSeriesProgress(contentId);
+  await syncSeriesProgress(contentId, first);
 }
 
 /** Bölümün tüm izleme kayıtlarını kaldırır. */
@@ -117,10 +154,10 @@ export async function watchSeason(contentId: string, season: number) {
   const eps = await db.episodes.where('contentId').equals(contentId).filter((e) => e.season === season).toArray();
   const watched = new Set((await db.watchEvents.where('contentId').equals(contentId).toArray()).map((w) => w.episodeId));
   const t = now();
-  await db.watchEvents.bulkAdd(
-    eps.filter((e) => !watched.has(e.id)).map((e) => ({ id: newId(), contentId, episodeId: e.id, date: t })),
-  );
-  await syncSeriesProgress(contentId);
+  const c = await db.contents.get(contentId);
+  const add = eps.filter((e) => !watched.has(e.id) && isAired(c?.airing, e));
+  await db.watchEvents.bulkAdd(add.map((e) => ({ id: newId(), contentId, episodeId: e.id, date: t, minutes: c?.duration })));
+  await syncSeriesProgress(contentId, add.length > 0);
 }
 
 export const sortEpisodes = (eps: Episode[]) =>
@@ -141,19 +178,58 @@ export function nextEpisode(eps: Episode[], watchedIds: Set<string>): Episode | 
   return sortEpisodes(eps).find((e) => !watchedIds.has(e.id));
 }
 
-export async function syncSeriesProgress(contentId: string) {
-  const eps = await db.episodes.where('contentId').equals(contentId).toArray();
-  if (!eps.length) return;
-  const watched = new Set((await db.watchEvents.where('contentId').equals(contentId).toArray()).map((w) => w.episodeId));
+/** Bölüm kayıtlarından ilerlemeyi ve durumu hesaplar.
+ * finish: yayını bitmiş dizinin son bölümü yeni izlendiyse "tamamlandı" yapar (yeniden izlemede yapmaz). */
+export async function syncSeriesProgress(contentId: string, finish = false) {
+  const { c, eps, events, watched } = await seriesState(contentId);
+  if (!c || !eps.length) return;
   const count = eps.filter((e) => watched.has(e.id)).length;
-  const c = await db.contents.get(contentId);
-  if (!c) return;
-  const progress = clampProgress((count / eps.length) * 100);
-  let status = c.status;
-  if (count > 0 && status === 'planned') status = 'in_progress';
-  // "tamamlandı" ilerlemeyi %100'e kilitlediği için, bölüm geri alınırsa devam ediyora döner
-  if (status === 'completed' && count < eps.length) status = 'in_progress';
-  await db.contents.update(contentId, { progress, status, updatedAt: now() });
+  const missing = eps.some((e) => isAired(c.airing, e) && !watched.has(e.id));
+  const patch: Partial<Content> = { progress: clampProgress((count / eps.length) * 100), status: c.status };
+  if (count > 0 && c.status === 'planned') patch.status = 'in_progress';
+  // Bölüm geri alınırsa ya da yeni bölüm çıkarsa yeniden "devam ediyor" olur
+  if (c.status === 'completed') { if (missing) patch.status = 'in_progress'; else patch.progress = 100; }
+  if (finish && !missing && hasEnded(c.airing) && patch.status === 'in_progress') {
+    const last = events.map((w) => w.date).sort().pop();
+    Object.assign(patch, { status: 'completed', progress: 100, endDate: last ? today(new Date(last)) : c.endDate });
+  }
+  await db.contents.update(contentId, { ...patch, updatedAt: now() });
+}
+
+/** Aynı bölümün iki cihazda ayrı ayrı eklenmiş kopyalarını birleştirir. Her cihaz aynı kopyayı tutar. */
+export async function mergeDuplicateEpisodes() {
+  await db.transaction('rw', db.episodes, db.watchEvents, async () => {
+    const groups = new Map<string, Episode[]>();
+    for (const e of await db.episodes.toArray()) {
+      const k = episodeKey(e.contentId, e.season, e.number);
+      groups.set(k, [...(groups.get(k) ?? []), e]);
+    }
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const [keep, ...rest] = g.sort((a, b) => (a.id < b.id ? -1 : 1));
+      let seen = (await db.watchEvents.where('episodeId').equals(keep.id).count()) > 0;
+      for (const e of rest) {
+        const ev = await db.watchEvents.where('episodeId').equals(e.id).toArray();
+        // Aynı izleme iki kopyada da işaretliyse tekrar izleme gibi sayılmasın
+        if (seen) await db.watchEvents.bulkDelete(ev.map((w) => w.id));
+        else for (const w of ev) await db.watchEvents.update(w.id, { episodeId: keep.id });
+        seen ||= ev.length > 0;
+        await db.episodes.delete(e.id);
+      }
+    }
+  });
+}
+
+/** Eski sürümün yarım bıraktığı dizileri bir kez düzeltir. */
+export async function repairSeries() {
+  if (await db.local.get('seriesRepaired')) return;
+  for (const c of await db.contents.where('type').equals('series').toArray()) {
+    const { eps, events, watched } = await seriesState(c.id);
+    if (c.status === 'completed' && !events.length) await fillWatched(c.id);
+    else if (c.status === 'in_progress' && eps.length && hasEnded(c.airing) && eps.every((e) => !isAired(c.airing, e) || watched.has(e.id)))
+      await syncSeriesProgress(c.id, true);
+  }
+  await db.local.put({ key: 'seriesRepaired', value: true });
 }
 
 export const epLabel = (e: Pick<Episode, 'season' | 'number'>) =>

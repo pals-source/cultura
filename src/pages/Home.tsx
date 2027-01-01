@@ -14,7 +14,7 @@ import type { Content, Episode } from '../db/types';
 import { useAirInfo } from '../lib/airInfo';
 import { dayTitle, getDiscover, type Discover } from '../lib/discover';
 import { daysUntil, money, upcomingRenewal } from '../lib/money';
-import { displayTitle, formatDate } from '../lib/text';
+import { displayTitle, formatDate, today as localDay } from '../lib/text';
 import { getTrends, type Suggestion, type TrendGroup } from '../lib/trends';
 import { MORE } from '../nav';
 import { FeatureShelf } from './Discover';
@@ -56,7 +56,7 @@ export default function Home() {
     .map((s) => ({ s, date: upcomingRenewal(s) }))
     .filter((x): x is { s: typeof x.s; date: string } => !!x.date && daysUntil(x.date) <= 7)
     .sort((a, b) => a.date.localeCompare(b.date));
-  const backupAge = data.lastBackup ? daysUntil(new Date().toISOString().slice(0, 10), new Date(data.lastBackup)) : null;
+  const backupAge = data.lastBackup ? daysUntil(localDay(), new Date(data.lastBackup)) : null;
   const empty = contents.length === 0 && data.subs.length === 0 && data.knowledgeCount === 0;
   const ev = disc?.events[0];
   const when = (d: string) => (daysUntil(d) === 0 ? 'Bugün' : daysUntil(d) === 1 ? 'Yarın' : formatDate(d));
@@ -65,6 +65,15 @@ export default function Home() {
   return (
     <>
       <PageHeader title="Bugün" eyebrow={today} />
+
+      {sync.error && (
+        <div className="card notice" role="alert">
+          <h3>Senkron durdu</h3>
+          <p>{sync.error}</p>
+          <p className="muted small">Yaptıkların bu cihazda duruyor, diğer cihazlarına geçmiyor.{sync.at ? ` Son eşitleme: ${formatDate(sync.at)}.` : ''}</p>
+          <Link className="btn" to="/ayarlar">Ayarlar'da düzelt</Link>
+        </div>
+      )}
 
       {empty ? (
         <div className="card empty-state">

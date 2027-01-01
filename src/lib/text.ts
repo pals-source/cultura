@@ -29,4 +29,6 @@ export function displayTitle(c: { title: string; originalTitle?: string }): { ma
   return { main: c.title };
 }
 
-export const today = () => new Date().toISOString().slice(0, 10);
+/** Cihazın saatine göre gün (UTC'ye göre alınırsa gece 00:00–03:00 arası bir gün geride kalır). */
+export const today = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

@@ -1,4 +1,4 @@
-import { addSeason, createContent, saveEdition } from './content';
+import { addSeason, createContent, fillWatched, saveEdition } from './content';
 import type { BookFormat, ContentType, Status } from './types';
 import type { BookHit } from '../lib/books';
 import type { MediaDetails } from '../lib/tmdb';
@@ -6,7 +6,7 @@ import { today } from '../lib/text';
 
 export async function createFromMedia(d: MediaDetails, type: ContentType, status: Status = 'planned') {
   const id = await createContent({
-    type, title: d.title, status, progress: 0,
+    type, title: d.title, status, progress: 0, endDate: status === 'completed' ? today() : undefined,
     creator: d.creator, year: d.year, genre: d.genre, cast: d.cast, duration: d.duration,
     platform: d.providers.slice(0, 2).join(', ') || undefined,
     platformCheckedAt: today(),
@@ -16,12 +16,13 @@ export async function createFromMedia(d: MediaDetails, type: ContentType, status
     airing: d.airing,
   });
   if (type === 'series') for (const s of d.seasons) await addSeason(id, s.season, s.episodes);
+  if (type === 'series' && status === 'completed') await fillWatched(id);
   return id;
 }
 
 export async function createFromBook(h: BookHit, format: BookFormat = 'physical', status: Status = 'planned') {
   const id = await createContent({
-    type: 'book', title: h.title, status, progress: 0,
+    type: 'book', title: h.title, status, progress: 0, endDate: status === 'completed' ? today() : undefined,
     creator: h.authors.join(', ') || undefined, year: h.year, genre: h.genre, coverUrl: h.cover,
     externalIds: h.isbn ? { isbn: h.isbn } : undefined,
   });
