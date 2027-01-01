@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAdd } from '../components/add';
 import Icon from '../components/Icon';
+import { ImdbBadge } from '../components/Imdb';
 import Platforms from '../components/Platforms';
 import { useDueCount } from '../components/Review';
 import { SuggestionSheet } from '../components/Suggest';
@@ -151,7 +152,7 @@ function NowCard({ c, episodes, watched, newEp, pages }: { c: Content; episodes:
   const where = next ? `Sırada ${next.season}. sezon ${next.number}. bölüm` : pages?.pagesTotal ? `${pages.pagesRead ?? 0} / ${pages.pagesTotal} sayfa` : `%${c.progress}`;
   return (
     <Link to={`/arsiv/${c.id}`} className="now">
-      <Poster src={c.coverUrl} title={t.main} type={c.type} />
+      <span className="art"><Poster src={c.coverUrl} title={t.main} type={c.type} /><ImdbBadge tmdbId={c.externalIds?.tmdb} /></span>
       <span className="now-body">
         <span className="now-title">{t.main}</span>
         {t.sub && <span className="tile-sub thin">{t.sub}</span>}

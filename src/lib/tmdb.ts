@@ -361,6 +361,12 @@ export async function getMediaExtras(kind: 'movie' | 'tv', id: number): Promise<
   };
 }
 
+/** Yapımın IMDb kimliği ("tt…"); TMDB'de kayıtlı değilse boş. */
+export async function getImdbId(tmdbId: string): Promise<string | undefined> {
+  const d = await tmdb<{ external_ids?: { imdb_id?: string | null } }>(tmdbId, { append_to_response: 'external_ids' });
+  return d.external_ids?.imdb_id?.match(/^tt\d{5,10}$/)?.[0];
+}
+
 export async function getSeason(id: number, season: number, language = 'tr-TR'): Promise<EpisodeInfo[]> {
   const s = await tmdb<{ episodes?: { episode_number: number; name?: string; overview?: string; air_date?: string }[] }>(`tv/${id}/season/${season}`, { language });
   return (s.episodes ?? []).map((e) => ({ number: e.episode_number, name: e.name || undefined, overview: e.overview || undefined, date: e.air_date || undefined }));

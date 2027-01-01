@@ -1,5 +1,6 @@
 import { db } from '../db/db';
 import { getConfig } from './sync';
+import { timeout } from './text';
 import { getTmdbKey } from './tmdb';
 import type { Trends } from './trends';
 
@@ -91,6 +92,8 @@ export async function aiReady(): Promise<boolean> {
 }
 export const saveTmdbKey = (key: string | null) => call<{ ok: boolean }>('tmdb', { method: 'POST', body: JSON.stringify({ key }) });
 export const serverTmdb = () => call<{ ready: boolean }>('tmdb').then((r) => r.ready);
+/** IMDb kimliği → [puan, oy sayısı]. Puanı olmayan yanıtta yer almaz. */
+export const fetchRatings = (ids: string[]) => call<{ ratings: Record<string, [number, number]> }>(`imdb?ids=${ids.join(',')}`, { signal: timeout(40_000) }).then((r) => r.ratings);
 export const saveAiKey = (key: string | null) => call<{ ok: boolean }>('ai-key', { method: 'POST', body: JSON.stringify({ key }) });
 /** YouTube videosunu sunucuda inceletmeye başlar; sonuç fetchJob ile alınır. */
 export const startVideo = (job: string, url: string) => call('video', { method: 'POST', body: JSON.stringify({ job, url }) });

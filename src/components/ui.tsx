@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { CONTENT_TYPES, type ContentType } from '../db/types';
 import { displayTitle } from '../lib/text';
 import Icon, { type IconName } from './Icon';
+import { ImdbBadge } from './Imdb';
 
 export function Progress({ value }: { value: number }) {
   return (
@@ -141,11 +142,11 @@ export function Poster({ src, title, type, className = '' }: { src?: string; tit
 }
 
 /** Rafta ya da ızgarada duran kapak + ad. Özgün ad kalın, Türkçe adı ince. */
-export function Tile({ c, to, onClick, note, progress }: { c: { title: string; originalTitle?: string; coverUrl?: string; type: ContentType }; to?: string; onClick?: () => void; note?: ReactNode; progress?: number }) {
+export function Tile({ c, to, onClick, note, progress }: { c: { title: string; originalTitle?: string; coverUrl?: string; type: ContentType; externalIds?: { tmdb?: string } }; to?: string; onClick?: () => void; note?: ReactNode; progress?: number }) {
   const t = displayTitle(c);
   const body = (
     <>
-      <span className="tile-art"><Poster src={c.coverUrl} title={t.main} type={c.type} />{progress !== undefined && <Progress value={progress} />}</span>
+      <span className="tile-art"><span className="art"><Poster src={c.coverUrl} title={t.main} type={c.type} /><ImdbBadge tmdbId={c.externalIds?.tmdb} /></span>{progress !== undefined && <Progress value={progress} />}</span>
       <span className="tile-title">{t.main}</span>
       {t.sub && <span className="tile-sub thin">{t.sub}</span>}
       {note && <span className="tile-sub">{note}</span>}

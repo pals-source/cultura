@@ -35,7 +35,7 @@ export default function TmdbCard() {
         </form>
       )}
       {err && <p className="small" style={{ color: 'var(--danger)' }}>{err}</p>}
-      <p className="small muted" style={{ marginBottom: 0 }}>This product uses the TMDB API but is not endorsed or certified by TMDB. Platform bilgisi JustWatch'tan gelir.</p>
+      <p className="small muted" style={{ marginBottom: 0 }}>This product uses the TMDB API but is not endorsed or certified by TMDB. Platform bilgisi JustWatch'tan gelir. IMDb puanları: Information courtesy of IMDb (<a href="https://www.imdb.com" target="_blank" rel="noreferrer">https://www.imdb.com</a>). Used with permission.</p>
     </div>
   );
 }
