@@ -12,8 +12,10 @@ import Calendar from './pages/Calendar';
 import Discover from './pages/Discover';
 import Home from './pages/Home';
 import KnowledgePage from './pages/Knowledge';
+import PostDetail from './pages/PostDetail';
 import RoadMode from './pages/RoadMode';
 import Settings from './pages/Settings';
+import Suggestions from './pages/Suggestions';
 import Stats from './pages/Stats';
 import Subscriptions from './pages/Subscriptions';
 
@@ -83,6 +85,8 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/kesfet" element={<Discover />} />
+          <Route path="/kesfet/oneriler" element={<Suggestions />} />
+          <Route path="/kesfet/oneriler/:id" element={<PostDetail />} />
           <Route path="/arsiv/*" element={<Archive />} />
           <Route path="/bilgi/*" element={<KnowledgePage />} />
           <Route path="/uyelikler/*" element={<Subscriptions />} />

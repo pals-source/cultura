@@ -114,7 +114,7 @@ export function unseal(box?: string) {
 }
 
 /* Hazırlanan cevaplar: uygulama kapanırsa geri dönünce buradan alınır, alınınca silinir. Şifreli durur. */
-export interface JobResult { answer?: string; model?: string; error?: string }
+export interface JobResult { answer?: string; model?: string; error?: string; cover?: { mime: string; data: string } }
 export const validJob = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id);
 const jobPath = (id: string) => `cultura/jobs/${id}.txt`;
 export async function writeJob(id: string, r: JobResult) {

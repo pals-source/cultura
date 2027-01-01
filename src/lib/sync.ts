@@ -45,7 +45,7 @@ export function merge(a: Payload | null, b: Payload | null, nowMs = Date.now()):
 export function samePayload(a: Payload | null, b: Payload | null) {
   if (!a || !b) return false;
   const key = (p: Payload) => JSON.stringify([
-    SYNC_TABLES.map((t) => [...p.data[t]].sort((x, y) => x.id.localeCompare(y.id)).map((r) => `${r.id}:${r._u ?? 0}`)),
+    SYNC_TABLES.map((t) => [...(p.data[t] ?? [])].sort((x, y) => x.id.localeCompare(y.id)).map((r) => `${r.id}:${r._u ?? 0}`)),
     [...p.tombstones].map((t) => `${t.key}:${t.at}`).sort(),
   ]);
   return key(a) === key(b);

@@ -2,12 +2,15 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import DiscoverCard from '../components/DiscoverCard';
 import FromPost, { PostRow } from '../components/FromPost';
+import { useWorks } from '../components/Works';
 import { findOwned, fromHit, SuggestionSheet, useResolved } from '../components/Suggest';
 import { IconButton, PageHeader, Poster, Row, Section, Segmented, Tile } from '../components/ui';
 import { db } from '../db/db';
 import type { Content } from '../db/types';
 import { getExtras } from '../lib/extras';
+import { importSaved } from '../lib/posts';
 import { aiReady } from '../lib/server';
+import { subscribeSync } from '../lib/sync';
 import { formatDate } from '../lib/text';
 import { getWeekly, type MediaHit } from '../lib/tmdb';
 import { getTrends, refreshTrends, type SuggestType, type Suggestion, type TrendGroup, type Trends } from '../lib/trends';
@@ -38,6 +41,9 @@ export default function Discover() {
     return () => { live = false; };
   }, []);
 
+  // Kaydet'te birikenler, senkron tamamlandıktan sonra alınır; böylece başka cihazda silinen geri gelmez
+  useEffect(() => { const go = () => { void importSaved().catch(() => {}); }; go(); return subscribeSync(go); }, []);
+
   async function refresh() {
     setMsg('Liste yenileniyor…');
     try { const t = await refreshTrends(true); if (t) setTrends(t); setMsg(''); } catch (e) { setMsg((e as Error).message); }
@@ -53,6 +59,7 @@ export default function Discover() {
       <div className="group">
         <PostRow onClick={() => setPost(true)} />
       </div>
+      <Saved show={show} filter={filter} contents={contents} onOpen={(s) => setOpen({ s })} />
       {msg && <p className="group-note" role="status">{msg}</p>}
 
       {trends?.groups.filter((g) => g.items.some((i) => show(i.type))).map((g) => (
@@ -79,6 +86,23 @@ export default function Discover() {
       {open && <SuggestionSheet s={open.s} source={open.source} onClose={() => setOpen(null)} />}
       {post && <FromPost onClose={() => setPost(false)} />}
     </>
+  );
+}
+
+/** Gönderilerinde geçen, henüz arşivine eklemediğin yapımlar. */
+function Saved({ show, filter, contents, onOpen }: { show: (t: SuggestType) => boolean; filter: Filter; contents?: Content[]; onOpen: (s: Suggestion) => void }) {
+  const all = useWorks();
+  const works = useMemo(() => (contents ? (all ?? []).filter((w) => show(w.s.type) && !findOwned(contents, w.s)).slice(0, 20) : []), [all, contents, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const items = useResolved(works.map((w) => w.s), true);
+  if (!all?.length) return null;
+  const n = all.filter((w) => show(w.s.type)).length;
+  return (
+    <Section title="Önerilerin" sub={`Gönderilerinden ${n} ${filter === 'all' ? 'yapım' : { film: 'film', series: 'dizi', book: 'kitap' }[filter]}`} to={`/kesfet/oneriler${filter === 'all' ? '' : `?tur=${filter}`}`}>
+      {items.length ? <div className="shelf">{items.map((s, i) => (
+        <Tile key={`${s.type}${s.title}${s.year ?? ''}`} c={{ title: s.local ?? s.title, originalTitle: s.title, coverUrl: s.poster, type: s.type }}
+          note={works[i].posts.length > 1 ? `${works[i].posts.length} gönderide geçti` : s.creator ?? s.year} onClick={() => onOpen(s)} />
+      ))}</div> : <p className="muted" style={{ margin: 0 }}>{n ? 'Hepsi arşivinde.' : 'Bu türde öneri yok.'}</p>}
+    </Section>
   );
 }
 

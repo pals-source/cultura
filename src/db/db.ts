@@ -1,9 +1,9 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type {
-  Answer, BookEdition, Collection, CollectionItem, Content, Review, Episode, Knowledge, Quote, Setting, Subscription, WatchEvent,
+  Answer, BookEdition, Collection, CollectionItem, Content, Review, Episode, Knowledge, Post, Quote, Setting, Subscription, WatchEvent,
 } from './types';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export interface Tombstone { key: string; table: string; id: string; at: number }
 export interface LocalSetting { key: string; value: unknown }
@@ -21,6 +21,7 @@ export class CulturaDB extends Dexie {
   reviews!: EntityTable<Review, 'id'>;
   collections!: EntityTable<Collection, 'id'>;
   collectionItems!: EntityTable<CollectionItem, 'id'>;
+  posts!: EntityTable<Post, 'id'>;
   /** Senkron: silinen kayıtların izi */
   tombstones!: EntityTable<Tombstone, 'key'>;
   /** Bu cihaza özel ayarlar (senkron anahtarı vb.): yedeğe ve senkrona girmez */
@@ -41,6 +42,7 @@ export class CulturaDB extends Dexie {
     this.version(2).stores({ tombstones: 'key, at', local: 'key' });
     this.version(3).stores({ answers: 'id, contentId, createdAt', reviews: 'id, due' });
     this.version(4).stores({ collections: 'id, name', collectionItems: 'id, collectionId, contentId' });
+    this.version(5).stores({ posts: 'id, createdAt' });
   }
 }
 
@@ -48,7 +50,7 @@ export const db = new CulturaDB();
 
 /** Cihazlar arası eşitlenen tablolar (ayarlar cihaza özeldir). */
 export const SYNC_TABLES = [
-  'contents', 'editions', 'quotes', 'episodes', 'watchEvents', 'subscriptions', 'knowledge', 'answers', 'reviews', 'collections', 'collectionItems',
+  'contents', 'editions', 'quotes', 'episodes', 'watchEvents', 'subscriptions', 'knowledge', 'answers', 'reviews', 'collections', 'collectionItems', 'posts',
 ] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
@@ -102,7 +104,7 @@ for (const name of SYNC_TABLES) {
 }
 
 export const TABLES = [
-  'contents', 'editions', 'quotes', 'episodes', 'watchEvents', 'subscriptions', 'knowledge', 'answers', 'reviews', 'collections', 'collectionItems', 'settings',
+  'contents', 'editions', 'quotes', 'episodes', 'watchEvents', 'subscriptions', 'knowledge', 'answers', 'reviews', 'collections', 'collectionItems', 'posts', 'settings',
 ] as const;
 export type TableName = (typeof TABLES)[number];
 

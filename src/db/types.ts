@@ -125,6 +125,25 @@ export interface Knowledge {
   updatedAt: string;
 }
 
+/** Gönderide geçen film, dizi ya da kitap. */
+export interface PostItem { type: 'film' | 'series' | 'book'; title: string; local?: string; creator?: string; year?: number; why?: string; tmdbId?: number; poster?: string }
+export type PostSource = 'youtube' | 'instagram' | 'podcast' | 'other';
+/** Öneri çıkarılan sosyal medya gönderisi. `items` yoksa henüz incelenmemiştir. */
+export interface Post {
+  id: string;
+  source: PostSource;
+  url?: string;
+  /** Bağlantı dışında yapıştırılan metin */
+  text?: string;
+  title?: string;
+  /** Küçük kapak: adres ya da küçültülmüş görüntü (data:) */
+  thumb?: string;
+  summary?: string;
+  items?: PostItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Setting {
   key: string;
   value: unknown;

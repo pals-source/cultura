@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { geminiVideo } from './ai';
-import { instagramMedia, instagramUrl, readInstagram } from './instagram';
+import { instagramMedia, readInstagram } from './instagram';
+import { instagramUrl } from './links';
 
 type Body = { contents: { parts: Record<string, unknown>[] }[] };
 let calls: { model: string; part: Record<string, unknown> }[] = [];
