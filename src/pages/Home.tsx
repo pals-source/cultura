@@ -149,7 +149,7 @@ function NowCard({ c, episodes, watched, newEp, pages }: { c: Content; episodes:
         <span className="now-title">{t.main}</span>
         {t.sub && <span className="tile-sub thin">{t.sub}</span>}
         <span className="tile-sub">{where}</span>
-        {newEp && next && epLabel(next) === newEp && <span><span className="badge new" style={{ marginTop: 6 }}>Yeni bölüm</span></span>}
+        {newEp && next && epLabel(next) === newEp && <span className="now-new"><span className="badge new">Yeni bölüm</span></span>}
         <Progress value={c.progress} />
         <span className="now-foot">
           {next && aired ? <button className="btn mini" onClick={(e) => { e.preventDefault(); watchEpisode(c.id, next.id, c.duration); }}><Icon name="check" size={16} />İzledim</button>
