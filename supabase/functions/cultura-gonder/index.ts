@@ -2,9 +2,9 @@
 //   { url }              → { caption, author, cover, images[], videos[] }  (Instagram gönderisi)
 //   { action: "kayitlar" } → { posts[] }  (Kaydet'teki gönderilerde geçen film, dizi ve kitaplar; yalnızca okur)
 //   { action: "ekle", posts[] } → { ok }  (Cultura'da incelenmiş gönderileri hazır kayıt olarak ekler; yeniden incelemez)
-// Cultura sunucusu (Vercel) çağırır. Kaydet projesinde (Content Bookmark) çalışır ve oradaki APIFY_TOKEN'ı kullanır;
 //   { action: "takip" | "takipEkle" | "takipCik" | "takipGizle" | "takipAra" } → takip.ts: kanallar, yeni bölümler, ekleme ve çıkarma
-// "ekle" var olan kaydı değiştirmez, silmez; "takip…" yalnızca takip tablolarına yazar. Yetki: çağıran, Cultura'nın özel veri reposuna erişebilen GitHub anahtarını taşımalı.
+// Cultura sunucusu (Vercel) çağırır. Kaydet projesinde (Content Bookmark) çalışır ve oradaki APIFY_TOKEN'ı kullanır;
+// "ekle" Kaydet'in kendi kayıtlarını değiştirmez, silmez; "takip…" yalnızca takip tablolarına yazar. Yetki: çağıran, Cultura'nın özel veri reposuna erişebilen GitHub anahtarını taşımalı.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { takip, UserError } from "./takip.ts";
 
