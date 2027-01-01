@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getMediaDetails, getTmdbKey, searchMedia, type MediaDetails, type MediaHit } from '../lib/tmdb';
+import { getMediaDetails, tmdbReady, searchMedia, type MediaDetails, type MediaHit } from '../lib/tmdb';
 
 export default function MediaLookup({ kind, onPick, onManual }: { kind?: 'movie' | 'tv'; onPick: (d: MediaDetails) => void; onManual: (title: string) => void }) {
   const [hasKey, setHasKey] = useState<boolean | null>(null);
@@ -9,7 +9,7 @@ export default function MediaLookup({ kind, onPick, onManual }: { kind?: 'movie'
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  useEffect(() => { getTmdbKey().then((k) => setHasKey(!!k)); }, []);
+  useEffect(() => { tmdbReady().then(setHasKey); }, []);
 
   async function run() {
     if (!q.trim()) return;

@@ -1,6 +1,8 @@
 import { db } from '../db/db';
 import { addSeason, hasEnded, syncSeriesProgress } from '../db/content';
-import { normalize, today } from './text';
+import { saveTmdbKey, send, serverTmdb } from './server';
+import { getConfig } from './sync';
+import { normalize, timeout, today } from './text';
 import type { AirEp, Airing } from '../db/types';
 
 /* TMDB: film / dizi / belgesel bilgisi. Anahtar her cihazda yerel saklanır. */
@@ -41,17 +43,68 @@ export async function setTmdbKey(k: string | null) {
   else await db.local.delete('tmdb');
 }
 
+/** Ne bu cihazda ne de sunucuda çalışan bir anahtar var. */
+export class NoTmdb extends Error { constructor() { super('Film ve dizi araması için TMDB anahtarı gerekiyor.'); } }
+
+/** Film ve dizi bilgisi bu cihazda nereden gelebilir. Sunucuda anahtar olmayabilir; o zaman istek NoTmdb verir. */
+export async function tmdbReady(): Promise<boolean> {
+  return !!(await getTmdbKey()) || (serverEmptyAt + 60_000 < Date.now() && !!(await getConfig()));
+}
+let serverEmptyAt = 0;
+
+async function viaServer<T>(path: string, q: Record<string, string>): Promise<T> {
+  if (Date.now() - serverEmptyAt < 60_000 || !(await getConfig())) throw new NoTmdb();
+  const r = await send(`tmdb?${new URLSearchParams({ ...q, path })}`, { signal: timeout(15_000) });
+  const j = (await r.json().catch(() => ({}))) as T & { error?: string; missing?: boolean };
+  if (r.ok) return j;
+  if (j.missing) { serverEmptyAt = Date.now(); throw new NoTmdb(); }
+  throw new Error(j.error ?? `Sunucu hatası (${r.status}).`);
+}
+
 async function tmdb<T>(path: string, params: Record<string, string> = {}, key?: string): Promise<T> {
   const k = key ?? (await getTmdbKey());
-  if (!k) throw new Error('TMDB anahtarı girilmemiş (Profil → Film ve dizi bilgisi).');
+  const q = { language: 'tr-TR', ...params };
+  if (!k) return viaServer<T>(path, q);
   const isV4 = k.startsWith('ey'); // uzun "Read Access Token" (JWT); kısa olan v3 anahtarı
-  const q = new URLSearchParams({ language: 'tr-TR', ...params, ...(isV4 ? {} : { api_key: k }) });
-  const r = await fetch(`https://api.themoviedb.org/3/${path}?${q}`, {
-    headers: isV4 ? { Authorization: `Bearer ${k}`, accept: 'application/json' } : { accept: 'application/json' },
-  });
-  if (r.status === 401) throw new Error('TMDB anahtarı geçersiz.');
+  let r: Response;
+  try {
+    r = await fetch(`https://api.themoviedb.org/3/${path}?${new URLSearchParams({ ...q, ...(isV4 ? {} : { api_key: k }) })}`, {
+      headers: isV4 ? { Authorization: `Bearer ${k}`, accept: 'application/json' } : { accept: 'application/json' },
+      signal: timeout(10_000),
+    });
+  } catch {
+    // Bazı ağlarda TMDB'ye doğrudan ulaşılamıyor; sunucu üzerinden denenir
+    if (!key) try { return await viaServer<T>(path, q); } catch { /* asıl hatayı söyle */ }
+    throw new Error("TMDB'ye ulaşılamadı. İnternet bağlantını kontrol et.");
+  }
+  if (r.status === 401) {
+    if (!key) try { return await viaServer<T>(path, q); } catch { /* asıl hatayı söyle */ }
+    throw new Error('TMDB anahtarı geçersiz.');
+  }
   if (!r.ok) throw new Error(`TMDB hatası (${r.status}).`);
   return r.json() as Promise<T>;
+}
+
+/** Bu cihazdaki anahtarı sunucuya bir kez iletir; öteki cihazlara ayrıca girmek gerekmez. */
+export async function shareTmdbKey() {
+  const k = await getTmdbKey();
+  if (!k || !(await getConfig()) || (await db.local.get('tmdbShared'))?.value === k) return;
+  await saveTmdbKey(k);
+  serverEmptyAt = 0;
+  await db.local.put({ key: 'tmdbShared', value: k });
+}
+
+/** Anahtarı bu cihazdan ve sunucudan kaldırır. */
+export async function removeTmdbKey() {
+  if (await getConfig()) await saveTmdbKey(null);
+  await setTmdbKey(null);
+  await db.local.delete('tmdbShared');
+}
+
+export type TmdbSource = 'device' | 'server' | null;
+export async function tmdbSource(): Promise<TmdbSource> {
+  if (await getTmdbKey()) return 'device';
+  return (await getConfig()) && (await serverTmdb().catch(() => false)) ? 'server' : null;
 }
 
 export async function testTmdbKey(k: string) {
@@ -138,6 +191,26 @@ export async function searchMedia(query: string, kind?: 'movie' | 'tv'): Promise
   return rankHits(query, [...by.values()]).slice(0, 20);
 }
 
+/** IMDb ya da TMDB bağlantılarındaki yapımlar. iPhone'dan paylaşınca birkaçı tek metinde gelebilir. */
+export function mediaLinks(text: string): string[] {
+  return [...new Set([...text.matchAll(/imdb\.com\/\S*?(tt\d{5,10})|themoviedb\.org\/((?:movie|tv)\/\d+)/gi)].map((m) => (m[1] ?? m[2]).toLowerCase()))].slice(0, 10);
+}
+
+interface FindRes { movie_results?: SearchRes['results']; tv_results?: SearchRes['results']; tv_episode_results?: { show_id: number }[] }
+
+export async function findByLinks(links: string[]): Promise<MediaHit[]> {
+  const one = async (kind: 'movie' | 'tv', id: string) => mapSearch({ results: [await tmdb<SearchRes['results'][number]>(`${kind}/${id}`)] }, kind);
+  const all = await Promise.all(links.map(async (l) => {
+    const [kind, id] = l.split('/');
+    if (id) return one(kind as 'movie' | 'tv', id);
+    const f = await tmdb<FindRes>(`find/${l}`, { external_source: 'imdb_id' });
+    const hits = [...mapSearch({ results: f.movie_results ?? [] }, 'movie'), ...mapSearch({ results: f.tv_results ?? [] }, 'tv')];
+    const show = f.tv_episode_results?.[0]?.show_id; // bölüm bağlantısı dizisini getirir
+    return hits.length || !show ? hits : one('tv', String(show));
+  }));
+  return all.flat();
+}
+
 interface Credits { cast?: { name: string; order: number }[]; crew?: { name: string; job: string }[] }
 interface Providers { results?: Record<string, { flatrate?: { provider_name: string }[]; free?: { provider_name: string }[]; ads?: { provider_name: string }[] }> }
 interface Detail {
@@ -196,7 +269,7 @@ export async function getMediaDetails(kind: 'movie' | 'tv', id: number): Promise
 
 /** TMDB'den eklenmiş ama afişi olmayan kayıtların afişini (ve özgün adını) tamamlar. */
 export async function backfillPosters() {
-  if (!(await getTmdbKey()) || !navigator.onLine) return;
+  if (!(await tmdbReady()) || !navigator.onLine) return;
   const rows = await db.contents.filter((c) => !!c.externalIds?.tmdb && (!c.coverUrl || c.originalTitle === undefined)).limit(30).toArray();
   for (const c of rows) {
     const [kind, id] = c.externalIds!.tmdb!.split('/');
@@ -214,7 +287,7 @@ const ENDED = new Set(['Ended', 'Canceled']);
 
 /** Takipteki dizilerin yayın bilgisini yeniler; yeni sezon/bölüm çıktıysa bölüm listesine ekler. */
 export async function refreshAiring(force = false) {
-  if (!(await getTmdbKey()) || !navigator.onLine) return;
+  if (!(await tmdbReady()) || !navigator.onLine) return;
   const staleMs = 12 * 3600 * 1000;
   const rows = await db.contents.filter((c) =>
     c.type === 'series' && !!c.externalIds?.tmdb?.startsWith('tv/') && c.status !== 'dropped' &&

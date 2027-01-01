@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapChannels, mapDetail, mapSearch, mapStreams, rankHits, spellings } from './tmdb';
+import { mapChannels, mapDetail, mapSearch, mapStreams, mediaLinks, rankHits, spellings } from './tmdb';
 
 describe('TMDB', () => {
   it('Türkçe harfsiz ve ayrı yazımları da arar', () => {
@@ -7,6 +7,11 @@ describe('TMDB', () => {
     expect(spellings('Yeraltı')).toEqual(['Yeraltı']);
     expect(spellings('yer alti')).toEqual(['yer alti', 'yer altı', 'yeraltı']);
     expect(spellings('Leyla')).toEqual(['Leyla']);
+  });
+  it('IMDb ve TMDB bağlantılarını tanır', () => {
+    expect(mediaLinks('https://www.imdb.com/title/tt3921314/?ref_=ext_shr_lnk https://m.imdb.com/title/tt0430377/')).toEqual(['tt3921314', 'tt0430377']);
+    expect(mediaLinks('https://www.themoviedb.org/tv/309328-yeralti')).toEqual(['tv/309328']);
+    expect(mediaLinks('https://youtu.be/DZTgLBZ9Zuc')).toEqual([]);
   });
   it('adı tam tutan yapım, yenisi önce, en üstte', () => {
     const h = (tmdbId: number, title: string, year: number, originalTitle?: string) => ({ tmdbId, kind: 'tv' as const, title, year, originalTitle });

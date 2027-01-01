@@ -18,7 +18,7 @@ export async function setApiUrl(u: string | null) {
   else await db.local.delete('apiUrl');
 }
 
-async function send(path: string, init: RequestInit = {}): Promise<Response> {
+export async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const [base, cfg] = await Promise.all([getApiUrl(), getConfig()]);
   if (!base) throw new Error('Sunucu adresi girilmemiş (Profil → Bildirimler).');
   if (!cfg) throw new Error('Önce cihazlar arası senkronu bağla; sunucu aynı anahtarla yetki kontrolü yapıyor.');
@@ -89,6 +89,8 @@ export async function aiReady(): Promise<boolean> {
   try { if (ok) localStorage.setItem(READY, '1'); else if (!cfg || st.ok) localStorage.removeItem(READY); } catch { /* ignore */ }
   return ok;
 }
+export const saveTmdbKey = (key: string | null) => call<{ ok: boolean }>('tmdb', { method: 'POST', body: JSON.stringify({ key }) });
+export const serverTmdb = () => call<{ ready: boolean }>('tmdb').then((r) => r.ready);
 export const saveAiKey = (key: string | null) => call<{ ok: boolean }>('ai-key', { method: 'POST', body: JSON.stringify({ key }) });
 /** YouTube videosunu sunucuda inceletmeye başlar; sonuç fetchJob ile alınır. */
 export const startVideo = (job: string, url: string) => call('video', { method: 'POST', body: JSON.stringify({ job, url }) });

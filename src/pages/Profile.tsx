@@ -8,7 +8,7 @@ import { getSavedState, savedBroken } from '../lib/posts';
 import { pushState, serverStatus } from '../lib/server';
 import { formatDate } from '../lib/text';
 import { applyTheme, type Theme } from '../lib/theme';
-import { getTmdbKey } from '../lib/tmdb';
+import { tmdbSource } from '../lib/tmdb';
 import { SECTIONS } from '../nav';
 
 const SYNC = { off: 'Kapalı', idle: 'Açık', syncing: 'Eşitleniyor', ok: 'Açık', offline: 'Çevrimdışı', error: 'Durdu' };
@@ -25,7 +25,7 @@ export default function Profile() {
     let on = true;
     const put = (v: typeof st) => { if (on) setSt((o) => ({ ...o, ...v })); };
     serverStatus().then((s) => put({ ai: !s.ok ? undefined : s.ai ? 'Açık' : 'Kapalı' })).catch(() => {});
-    getTmdbKey().then((k) => put({ tmdb: k ? 'Bağlı' : 'Bağlı değil' })).catch(() => {});
+    tmdbSource().then((k) => put({ tmdb: k ? 'Bağlı' : 'Bağlı değil' })).catch(() => {});
     pushState().then((p) => put({ push: p === 'on' ? 'Açık' : 'Kapalı' })).catch(() => {});
     return () => { on = false; };
   }, []);

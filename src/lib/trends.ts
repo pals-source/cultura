@@ -1,7 +1,7 @@
 import { db } from '../db/db';
 import { normalize } from './text';
 import { getBookInfo } from './extras';
-import { getTmdbKey, searchMedia } from './tmdb';
+import { searchMedia, tmdbReady } from './tmdb';
 import { fetchTrends } from './server';
 import seed from './trends.seed.json';
 
@@ -65,7 +65,7 @@ export async function resolveSuggestion(s: Suggestion): Promise<Suggestion> {
   if (s.type === 'book') {
     const b = await getBookInfo(s.title, s.creator);
     if (b) found = { poster: b.cover, overview: b.description };
-  } else if (await getTmdbKey()) {
+  } else if (await tmdbReady()) {
     const m = bestMatch(s, await searchMedia(s.title, s.type === 'series' ? 'tv' : 'movie'));
     if (m) found = { tmdbId: m.tmdbId, poster: m.poster, overview: m.overview || undefined, local: s.local ?? (m.originalTitle ? m.title : undefined) };
   }
