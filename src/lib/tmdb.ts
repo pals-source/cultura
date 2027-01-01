@@ -223,7 +223,13 @@ interface Detail {
   next_episode_to_air?: { air_date?: string; season_number: number; episode_number: number } | null;
   last_episode_to_air?: { air_date?: string; season_number: number; episode_number: number } | null;
   images?: { posters?: { file_path: string; iso_639_1: string | null; vote_average?: number }[] };
+  networks?: { name: string }[]; production_companies?: { name: string }[];
 }
+
+const APPLE = /^apple\s*tv/i;
+/** Apple'ın kendi yapımı mı? TMDB'nin Türkiye listesinde Apple TV çoğu kez yok (Silo'da yalnızca TV+ var), oysa kendi yapımları burada da orada yayında. */
+const isApple = (d: { networks?: { name: string }[]; production_companies?: { name: string }[] }) =>
+  !!d.networks?.some((n) => APPLE.test(n.name)) || !!d.production_companies?.some((c) => /^apple (original films|studios|tv)/i.test(c.name));
 
 const airEp = (e?: { air_date?: string; season_number: number; episode_number: number } | null): AirEp | undefined =>
   e?.air_date ? { date: e.air_date, season: e.season_number, episode: e.episode_number } : undefined;
@@ -233,6 +239,7 @@ export function mapDetail(d: Detail, kind: 'movie' | 'tv', country = 'TR'): Medi
   const orig = d.original_title ?? d.original_name;
   const prov = d['watch/providers']?.results?.[country];
   const providers = [...new Set([...(prov?.flatrate ?? []), ...(prov?.free ?? []), ...(prov?.ads ?? [])].map((p) => p.provider_name))];
+  if (isApple(d) && !providers.some((p) => APPLE.test(p))) providers.unshift('Apple TV');
   const directors = (d.credits?.crew ?? []).filter((c) => c.job === 'Director').map((c) => c.name);
   return {
     title,
@@ -405,7 +412,7 @@ export function mapStreams(j: StreamRes, country = 'TR'): StreamProvider[] {
   return [...out.values()];
 }
 
-interface NetworkRes { origin_country?: string[]; networks?: { name: string; origin_country?: string }[] }
+interface NetworkRes { origin_country?: string[]; networks?: { name: string; origin_country?: string }[]; production_companies?: { name: string }[] }
 
 /** Türk dizisinin yayınlandığı Türk kanalları (NOW, Kanal D…). Yabancı dizide boş: oradaki kanal burada izlenmez. */
 export function mapChannels(j: NetworkRes): StreamProvider[] {
@@ -413,10 +420,15 @@ export function mapChannels(j: NetworkRes): StreamProvider[] {
   return (j.networks ?? []).filter((n) => n.origin_country === 'TR').map((n) => ({ name: n.name }));
 }
 
+/** Dijital platformlar; Apple yapımında listede yoksa Apple TV başa eklenir (logosu uygulamadan gelir). */
+export function withApple(j: NetworkRes, streams: StreamProvider[]): StreamProvider[] {
+  return isApple(j) && !streams.some((s) => APPLE.test(s.name)) ? [{ name: 'Apple TV' }, ...streams] : streams;
+}
+
 /** Önce Türk dizisinin kanalı, sonra dijital platformlar. */
 export async function getStreams(kind: 'movie' | 'tv', id: number): Promise<StreamProvider[]> {
   const j = await tmdb<NetworkRes & { 'watch/providers'?: StreamRes }>(`${kind}/${id}`, { append_to_response: 'watch/providers' });
-  const streams = mapStreams(j['watch/providers'] ?? {});
+  const streams = withApple(j, mapStreams(j['watch/providers'] ?? {}));
   const same = (a: string, b: string) => a.toLocaleLowerCase('tr') === b.toLocaleLowerCase('tr');
   return [...(kind === 'tv' ? mapChannels(j) : []).filter((c) => !streams.some((s) => same(s.name, c.name))), ...streams];
 }

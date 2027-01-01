@@ -96,7 +96,7 @@ export async function getCast(c: Content): Promise<CastMember[]> {
 export async function getPlatforms(tmdbId: string | undefined): Promise<StreamProvider[]> {
   const m = tmdbId?.match(/^(tv|movie)\/(\d+)$/);
   if (!m) return [];
-  const key = `streams2:${m[0]}`;
+  const key = `streams3:${m[0]}`;
   const hit = (await db.local.get(key))?.value as { at: number; items: StreamProvider[] } | undefined;
   if (hit && Date.now() - hit.at < 3 * 864e5) return hit.items;
   try {
