@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { mapChannels, mapDetail, mapSearch, mapStreams } from './tmdb';
+import { mapChannels, mapDetail, mapSearch, mapStreams, rankHits, spellings } from './tmdb';
 
 describe('TMDB', () => {
+  it('Türkçe harfsiz ve ayrı yazımları da arar', () => {
+    expect(spellings('yeralti')).toEqual(['yeralti', 'yeraltı']);
+    expect(spellings('Yeraltı')).toEqual(['Yeraltı']);
+    expect(spellings('yer alti')).toEqual(['yer alti', 'yer altı', 'yeraltı']);
+    expect(spellings('Leyla')).toEqual(['Leyla']);
+  });
+  it('adı tam tutan yapım, yenisi önce, en üstte', () => {
+    const h = (tmdbId: number, title: string, year: number, originalTitle?: string) => ({ tmdbId, kind: 'tv' as const, title, year, originalTitle });
+    const r = rankHits('yer alti', [h(1, 'Başka', 2020), h(2, 'Yeraltı Günlükleri', 2021), h(3, 'Yeraltı', 2012), h(4, 'Underground', 2026, 'Yeraltı')]);
+    expect(r.map((x) => x.tmdbId)).toEqual([4, 3, 2, 1]);
+  });
   it('arama sonuçlarını çevirir', () => {
     const r = mapSearch({ results: [
       { id: 1, media_type: 'movie', title: 'Babam ve Oğlum', release_date: '2005-11-18', poster_path: '/a.jpg' },

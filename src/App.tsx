@@ -76,9 +76,9 @@ export default function App() {
   const [bar, setBar] = useState<HTMLElement | null>(null);
   useKeyboardReset();
   const link = (to: string) => ({ to, className: `nav-link${to === tab ? ' active' : ''}`, 'aria-current': to === tab ? 'page' as const : undefined });
-  const [adding, setAdding] = useState<{ type?: ContentType } | null>(null);
+  const [adding, setAdding] = useState<{ type?: ContentType; query?: string } | null>(null);
   return (
-    <AddContext.Provider value={(type) => setAdding({ type })}>
+    <AddContext.Provider value={(type, query) => setAdding({ type, query })}>
       <BarSlot.Provider value={bar}>
       <ScrollMemory area={area} />
       {/* Yalnızca .scroller kayar. Çubuklar onun dışında durduğu için iOS kaydırırken onları yerinden oynatamaz. */}
@@ -112,7 +112,7 @@ export default function App() {
         <button className="dock-add" onClick={() => setAdding({})} aria-label="Ara ve ekle"><Icon name="search" size={24} /><span>Ara ve ekle</span></button>
       </div>
       <JobNotice />
-      {adding && <AddSearch initialType={adding.type} onClose={() => setAdding(null)} />}
+      {adding && <AddSearch initialType={adding.type} initialQuery={adding.query} onClose={() => setAdding(null)} />}
       </BarSlot.Provider>
     </AddContext.Provider>
   );
