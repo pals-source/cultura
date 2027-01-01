@@ -92,6 +92,7 @@ export const saveAiKey = (key: string | null) => call<{ ok: boolean }>('ai-key',
 /** YouTube videosunu sunucuda inceletmeye başlar; sonuç fetchJob ile alınır. */
 export const startVideo = (job: string, url: string) => call('video', { method: 'POST', body: JSON.stringify({ job, url }) });
 export const fetchSaved = () => call<{ posts: unknown[] }>('kayitlar');
+export const sendSaved = (posts: unknown[]) => call('kayitlar', { method: 'POST', body: JSON.stringify({ posts }) });
 export const readPost = (url: string) => call<{ text: string }>('post', { method: 'POST', body: JSON.stringify({ url }) });
 export const fetchTrends = (force: boolean) => call<Trends>('trends', { method: 'POST', body: JSON.stringify({ force }) });
 

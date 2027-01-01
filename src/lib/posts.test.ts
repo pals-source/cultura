@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, withoutTracking } from '../db/db';
 import type { Post } from '../db/types';
-import { collectWorks, deletePost, fromSaved, getScan, importSaved, savePost, startScan } from './posts';
+import { collectWorks, deletePost, fromSaved, getScan, importSaved, savePost, startScan, syncSaved, unsent } from './posts';
 import { merge, readLocal, samePayload, writeLocal, type Payload } from './sync';
 
-const server = vi.hoisted(() => ({ fetchSaved: vi.fn(), startVideo: vi.fn(), fetchJob: vi.fn(), forgetJob: vi.fn(), readPost: vi.fn(), askAI: vi.fn(), Offline: class extends Error {} }));
+const server = vi.hoisted(() => ({ fetchSaved: vi.fn(), sendSaved: vi.fn(), startVideo: vi.fn(), fetchJob: vi.fn(), forgetJob: vi.fn(), readPost: vi.fn(), askAI: vi.fn(), Offline: class extends Error {} }));
 vi.mock('./server', () => server);
 vi.mock('./sync', async (orig) => ({ ...(await orig<object>()), getSyncState: () => ({ status: 'ok' }) }));
 const mem = new Map<string, string>();
@@ -56,6 +56,28 @@ describe('Kaydet', () => {
     await importSaved();
     vi.useRealTimers();
     expect((await db.posts.toArray()).map((p) => p.id)).toEqual(['kaydet:a']);
+  });
+});
+
+describe('Kaydet’e gönderme', () => {
+  const own = { ...post('1', [{ type: 'film', title: 'Dune' }]), id: 'own', url: 'https://www.instagram.com/p/ZZZZZZZZZZZ/' };
+  it('yalnızca burada incelenmiş ve gönderilmemiş olanlar gider', () => {
+    expect(unsent([own, { ...own, id: 'kaydet:a' }, { ...own, id: 'x', items: undefined }, { ...own, id: 'y', url: undefined }, { ...own, id: 'z', sentAt: '2', scannedAt: '1' }, { ...own, id: 'w', sentAt: '2', scannedAt: '3' }]).map((p) => p.id)).toEqual(['own', 'w']);
+  });
+  it('gönderilen ikinci kez gitmez, Kaydet’ten geri gelmez', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 10800_000 });
+    await db.posts.put(own);
+    server.sendSaved.mockResolvedValue({ ok: true });
+    server.fetchSaved.mockResolvedValue({ posts: [{ ...ROW, id: 'own', source_url: null }] });
+    await syncSaved(); await syncSaved();
+    expect(server.sendSaved).toHaveBeenCalledTimes(1);
+    expect(server.sendSaved.mock.calls[0][0]).toMatchObject([{ id: 'own', again: false }]);
+    await deletePost('own');
+    await db.local.delete('kaydet');
+    vi.setSystemTime(Date.now() + 3600_000);
+    await syncSaved();
+    vi.useRealTimers();
+    expect(await db.posts.count()).toBe(0);
   });
 });
 

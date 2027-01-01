@@ -1,7 +1,7 @@
 import { db, flushTombstones, newId, now } from '../db/db';
 import type { Post, PostItem, PostSource } from '../db/types';
 import { cleanUrl, expandPost, fromPostAI, isInstagram, parsePost, readImage, UNREADABLE, urlOf, youtubeOf, type PostResult } from './post';
-import { fetchJob, fetchSaved, forgetJob, Offline, readPost, startVideo, type JobAnswer } from './server';
+import { fetchJob, fetchSaved, forgetJob, Offline, readPost, sendSaved, startVideo, type JobAnswer } from './server';
 import { getSyncState } from './sync';
 import { normalize } from './text';
 
@@ -85,7 +85,7 @@ async function finish(id: string, scan: Scan, o: { result?: PostResult; thumb?: 
   if (!post || o.result) await db.local.delete(KEY + id); else await put(id, { at: scan.at, error: o.error });
   if (post && o.result) {
     const { title, summary, items } = o.result;
-    await db.posts.update(id, { title: post.title ?? title, summary, items, thumb: post.thumb ?? o.thumb, updatedAt: now() });
+    await db.posts.update(id, { title: post.title ?? title, summary, items, thumb: post.thumb ?? o.thumb, scannedAt: now(), updatedAt: now() });
   }
   if (scan.job) void forgetJob(scan.job);
 }
@@ -190,6 +190,7 @@ export function fromSaved(rows: unknown[]): Post[] {
 }
 
 const content = (p: Post) => JSON.stringify([p.title, p.summary, p.thumb, p.url, p.items]);
+const origin = (p: Post) => p.id.slice('kaydet:'.length);
 let tried = 0;
 /** Kaydet'teki yeni gönderileri ekler. Burada silinen ya da daha önce alınan gönderi yeniden gelmez. */
 export async function importSaved() {
@@ -199,15 +200,40 @@ export async function importSaved() {
   const all = fromSaved((await fetchSaved()).posts);
   await flushTombstones();
   const seen = new Set(last?.seen);
-  const [have, gone] = await Promise.all([db.posts.toArray(), db.tombstones.bulkGet(all.map((p) => `posts:${p.id}`))]);
+  const [have, gone] = await Promise.all([db.posts.toArray(), Promise.all(all.map(async (p) => (await db.tombstones.bulkGet([`posts:${p.id}`, `posts:${origin(p)}`])).some(Boolean)))]);
   const urls = new Set(have.filter((p) => p.url && p.items).map((p) => cleanUrl(p.url!)));
   const mine = new Map(have.map((p) => [p.id, p]));
   const fresh = all.filter((p, i) => {
     const old = mine.get(p.id);
     // Kaydet yapımları ve kapakları sonradan tamamlar; burada değiştirilmemiş gönderi güncellenir
     if (old) return old.updatedAt === old.createdAt && content(old) !== content(p);
-    return !seen.has(p.id) && !gone[i] && !(p.url && urls.has(cleanUrl(p.url)));
+    // Buradan gönderilmiş olan geri alınmaz
+    return !seen.has(p.id) && !mine.has(origin(p)) && !gone[i] && !(p.url && urls.has(cleanUrl(p.url)));
   });
   if (fresh.length) await db.posts.bulkPut(fresh);
   await db.local.put({ key: 'kaydet', value: { at: Date.now(), seen: all.map((p) => p.id) } });
+}
+
+/** Burada incelenen ve Kaydet'e henüz gitmemiş gönderiler. Kaydet'ten gelenler geri gönderilmez. */
+export const unsent = (posts: Post[]) => posts.filter((p) => !p.id.startsWith('kaydet:') && !!p.url && !!p.items
+  && (p.items.length > 0 || (!!p.summary && p.source === 'youtube')) && (!p.sentAt || (p.scannedAt ?? '') > p.sentAt));
+
+let failed = 0;
+async function sendPosts() {
+  if (getSyncState().status !== 'ok' || Date.now() - failed < 2 * 60_000) return;
+  const list = unsent(await db.posts.toArray()).slice(0, 10);
+  if (!list.length) return;
+  const at = now();
+  try {
+    await sendSaved(list.map((p) => ({ id: p.id, url: p.url, title: postTitle(p), summary: p.summary, thumb: p.thumb, source: p.source, createdAt: p.createdAt, items: p.items, again: !!p.sentAt })));
+  } catch (e) { failed = Date.now(); throw e; }
+  for (const p of list) await db.posts.update(p.id, { sentAt: at });
+}
+
+let busy = false;
+/** Kaydet ile iki yönlü eşitleme: önce buradakiler gider, sonra oradakiler gelir. */
+export async function syncSaved() {
+  if (busy) return;
+  busy = true;
+  try { await sendPosts().catch(() => {}); await importSaved(); } catch { /* sonraki açılışta yeniden denenir */ } finally { busy = false; }
 }

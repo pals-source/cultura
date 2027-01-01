@@ -5,16 +5,19 @@ const BRIDGE = () => env('GONDER_URL') || 'https://lqryuqzzenbnadzltjgv.supabase
 const HINT = ' Ekran görüntüsünü ekleyerek devam edebilirsin.';
 
 export interface IgPost { caption: string; images: string[]; videos: string[]; cover?: string }
-/** Kaydet'teki gönderiler ve içlerinde geçen yapımlar (yalnızca okunur). */
-export async function readSaved(token: string): Promise<unknown[]> {
+async function kaydet<T>(token: string, body: object): Promise<T> {
   const r = await fetch(BRIDGE(), {
-    method: 'POST', signal: AbortSignal.timeout(20000),
-    headers: { 'Content-Type': 'application/json', 'x-cultura-token': token }, body: JSON.stringify({ action: 'kayitlar' }),
+    method: 'POST', signal: AbortSignal.timeout(40000),
+    headers: { 'Content-Type': 'application/json', 'x-cultura-token': token }, body: JSON.stringify(body),
   });
-  const j = (await r.json().catch(() => null)) as { posts?: unknown[] } | null;
-  if (!r.ok || !Array.isArray(j?.posts)) throw new Error(`kayıtlar ${r.status}`);
-  return j.posts;
+  const j = (await r.json().catch(() => null)) as T | null;
+  if (!r.ok || !j) throw new Error(`kaydet ${r.status}`);
+  return j;
 }
+/** Kaydet'teki gönderiler ve içlerinde geçen yapımlar. */
+export const readSaved = async (token: string) => (await kaydet<{ posts: unknown[] }>(token, { action: 'kayitlar' })).posts;
+/** Burada incelenmiş gönderileri Kaydet'e hazır kayıt olarak ekler. */
+export const addSaved = (token: string, posts: unknown[]) => kaydet<{ ok: boolean }>(token, { action: 'ekle', posts });
 
 /** Gönderinin açıklamasını ve görsel adreslerini Kaydet'in sunucusundan ister. */
 export async function readInstagram(url: string, token: string): Promise<IgPost> {
