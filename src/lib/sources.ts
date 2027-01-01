@@ -104,6 +104,12 @@ export function joinEpisodes(eps: EpText[], last: Pick<Episode, 'season' | 'numb
   return lines.join('\n');
 }
 
+/** Kaynak geç gelirse cevap onu beklemez; indirme arkada tamamlanıp sonraki soruya kalır. */
+export const quickSources = (c: Content, last?: Pick<Episode, 'season' | 'number'>, ms = 6000): Promise<Sources> => {
+  const none = { text: '', names: [] };
+  return Promise.race([getSources(c, last).catch(() => none), new Promise<Sources>((r) => setTimeout(() => r(none), ms))]);
+};
+
 /** last: izlenen son bölüm. Dizi dışında yalnızca bitirilmiş içerikte kaynak verilir. */
 export async function getSources(c: Content, last?: Pick<Episode, 'season' | 'number'>): Promise<Sources> {
   const none = { text: '', names: [] };

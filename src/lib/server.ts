@@ -18,14 +18,20 @@ export async function setApiUrl(u: string | null) {
   else await db.local.delete('apiUrl');
 }
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const [base, cfg] = await Promise.all([getApiUrl(), getConfig()]);
   if (!base) throw new Error('Sunucu adresi girilmemiş (Ayarlar → AI ve bildirimler).');
   if (!cfg) throw new Error('Önce cihazlar arası senkronu bağla; sunucu aynı anahtarla yetki kontrolü yapıyor.');
-  let r: Response;
   try {
-    r = await fetch(`${base}/api/${path}`, { ...init, headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
-  } catch { throw new Error('Sunucuya ulaşılamadı. İnternet bağlantını ve sunucu adresini kontrol et.'); }
+    return await fetch(`${base}/api/${path}`, { ...init, headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
+  } catch { throw new Offline('Sunucuya ulaşılamadı. İnternet bağlantını ve sunucu adresini kontrol et.'); }
+}
+
+/** İstek sunucuya varmamış ya da yanıt yolda kopmuş olabilir; iş sunucuda sürüyor olabilir. */
+export class Offline extends Error {}
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const r = await send(path, init);
   const j = (await r.json().catch(() => ({}))) as T & { error?: string };
   if (!r.ok) throw new Error(j.error ?? `Sunucu hatası (${r.status}).`);
   return j;
@@ -37,12 +43,50 @@ export async function serverStatus(): Promise<{ ok: boolean; ai: boolean; model?
   try { const r = await fetch(`${base}/api/ask`); return r.ok ? await r.json() : { ok: false, ai: false }; } catch { return { ok: false, ai: false }; }
 }
 
+export interface JobAnswer { answer?: string; model?: string; error?: string; waiting?: boolean }
+type Line = JobAnswer & { t?: string; reset?: boolean; done?: boolean };
+
+/** Cevabı yazıldıkça alır; her parçada o ana kadarki metni verir. Bağlantı koparsa Offline fırlatır. */
+export async function streamAI(job: string, prompt: string, signal: AbortSignal, onText: (text: string) => void): Promise<JobAnswer> {
+  const r = await send('ask', { method: 'POST', signal, body: JSON.stringify({ prompt, job }) });
+  if (!r.ok || !/ndjson/.test(r.headers.get('content-type') ?? '') || !r.body) {
+    const j = (await r.json().catch(() => ({}))) as JobAnswer;
+    return j.answer || j.error ? j : { error: `Sunucu hatası (${r.status}).` };
+  }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '', text = '';
+  for (;;) {
+    let x: ReadableStreamReadResult<Uint8Array>;
+    try { x = await reader.read(); } catch { throw new Offline('Bağlantı koptu.'); }
+    buf += x.done ? dec.decode() : dec.decode(x.value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop()!;
+    for (const l of lines) {
+      if (!l.trim()) continue;
+      const m = JSON.parse(l) as Line;
+      if (m.error || m.done) return m;
+      if (m.reset) text = '';
+      if (m.t) text += m.t;
+      if (m.reset || m.t) onText(text);
+    }
+    if (x.done) throw new Offline('Bağlantı koptu.');
+  }
+}
+export const fetchJob = (job: string) => call<JobAnswer>(`ask?job=${job}`);
+export const forgetJob = (job: string) => call('ask', { method: 'POST', body: JSON.stringify({ forget: job }) }).catch(() => {});
+
 export const askAI = (prompt: string, image?: { mime: string; data: string }) => call<{ answer: string; model: string }>('ask', { method: 'POST', body: JSON.stringify({ prompt, image }) });
 
+const READY = 'cultura.ai';
+/** Son bilinen durum; sunucunun yanıtını beklemeden başlamak için. */
+export const aiWasReady = () => { try { return localStorage.getItem(READY) === '1'; } catch { return false; } };
 /** AI kullanılabilir mi: senkron bağlı ve sunucuda anahtar tanımlı. */
 export async function aiReady(): Promise<boolean> {
   const [cfg, st] = await Promise.all([getConfig(), serverStatus()]);
-  return !!cfg && st.ai;
+  const ok = !!cfg && st.ai;
+  try { if (ok) localStorage.setItem(READY, '1'); else if (!cfg || st.ok) localStorage.removeItem(READY); } catch { /* ignore */ }
+  return ok;
 }
 export const saveAiKey = (key: string | null) => call<{ ok: boolean }>('ai-key', { method: 'POST', body: JSON.stringify({ key }) });
 export const readPost = (url: string) => call<{ text: string }>('post', { method: 'POST', body: JSON.stringify({ url }) });

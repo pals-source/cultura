@@ -1,13 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { sortEpisodes, spoilerBoundary } from '../db/content';
 import { db, newId, now } from '../db/db';
 import { CONTENT_TYPES, type Answer, type Content } from '../db/types';
 import { ASK_KINDS, boundaryOf, boundaryNote, buildPrompt, chatgptUrl, claudeUrl, explainQuestion, kindsFor, summaryLabel, type AskKind } from '../lib/ask';
-import { aiReady, askAI } from '../lib/server';
+import { startJob, useJobs, watchJobs } from '../lib/jobs';
+import { aiReady, aiWasReady } from '../lib/server';
 import { getCast } from '../lib/extras';
-import { getSources, withSources } from '../lib/sources';
+import { quickSources, withSources } from '../lib/sources';
 import { castIn, type CastMember } from '../lib/tmdb';
 import { formatDate } from '../lib/text';
 import type { IconName } from './Icon';
@@ -43,11 +44,24 @@ export default function AskSection({ c }: { c: Content }) {
   const [kind, setKind] = useState<AskKind | null>(null);
   const [draft, setDraft] = useState<Draft | null>(() => loadDraft(c.id));
   const [read, setRead] = useState<Answer | null>(null);
+  const jobs = useJobs();
+  const jobOf = (k: AskKind) => jobs.filter((j) => j.contentId === c.id && j.kind === k && j.status !== 'done').pop();
+
+  // "Cevap hazır" bildiriminden gelindiyse cevabı aç
+  const { state } = useLocation();
+  const nav = useNavigate();
+  const wanted = (state as { answer?: string } | null)?.answer;
+  useEffect(() => {
+    if (!wanted) return;
+    nav('.', { replace: true, state: null });
+    db.answers.get(wanted).then((a) => { if (a && a.contentId === c.id) { setKind(null); setRead(a); } });
+  }, [wanted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Section title="Özetle ve açıkla" sub={c.status === 'completed' ? undefined : 'Cevaplar kaldığın yerden sonrasını açık etmeyecek biçimde istenir'}>
       <div className="group">
-        {kindsFor(c).map((k) => <Row key={k} icon={LOOK[k].icon} tone={LOOK[k].tone} title={k === 'summary' ? summaryLabel(c) : ASK_KINDS[k].label} sub={LOOK[k].sub} onClick={() => setKind(k)} />)}
+        {kindsFor(c).map((k) => <Row key={k} icon={LOOK[k].icon} tone={LOOK[k].tone} title={k === 'summary' ? summaryLabel(c) : ASK_KINDS[k].label} sub={jobOf(k) ? (jobOf(k)!.status === 'running' ? 'Cevap hazırlanıyor…' : 'Cevap alınamadı, yeniden denemek için dokun') : LOOK[k].sub}
+          end={jobOf(k)?.status === 'running' ? <span className="spin" /> : undefined} onClick={() => setKind(k)} />)}
       </div>
       {draft && !kind && (
         <div className="card" style={{ marginTop: 16 }}>
@@ -68,7 +82,7 @@ export default function AskSection({ c }: { c: Content }) {
           <button className="btn danger" onClick={async () => { if (confirmDelete('Bu cevap')) { await db.answers.delete(read.id); setRead(null); } }}>Cevabı sil</button>
         </Sheet>
       )}
-      {kind && <AskSheet c={c} kind={kind} onClose={() => { setKind(null); setDraft(loadDraft(c.id)); }} />}
+      {kind && <AskSheet c={c} kind={kind} answers={answers} onClose={() => { setKind(null); setDraft(loadDraft(c.id)); }} />}
     </Section>
   );
 }
@@ -86,19 +100,19 @@ function Faces({ c, text }: { c: Content; text: string }) {
   );
 }
 
-function AnswerView({ c, a }: { c: Content; a: { question: string; answer: string } }) {
+function AnswerView({ c, a, writing }: { c: Content; a: { question: string; answer: string }; writing?: boolean }) {
   const [saved, setSaved] = useState(false);
   return (
     <div className="answer">
       <p className="answer-q">{a.question}</p>
       {a.question === ASK_KINDS.characters.label && <Faces c={c} text={a.answer} />}
       <p className="prose">{a.answer}</p>
-      <button className="link" disabled={saved} onClick={async () => { await toCard(c, a); setSaved(true); }}>{saved ? 'Bilgi kartlarına eklendi' : 'Bilgi kartı yap'}</button>
+      {!writing && <button className="link" disabled={saved} onClick={async () => { await toCard(c, a); setSaved(true); }}>{saved ? 'Bilgi kartlarına eklendi' : 'Bilgi kartı yap'}</button>}
     </div>
   );
 }
 
-function AskSheet({ c, kind, onClose }: { c: Content; kind: AskKind; onClose: () => void }) {
+function AskSheet({ c, kind, answers, onClose }: { c: Content; kind: AskKind; answers: Answer[]; onClose: () => void }) {
   const episodes = useLiveQuery(() => db.episodes.where('contentId').equals(c.id).toArray(), [c.id]);
   const events = useLiveQuery(() => db.watchEvents.where('contentId').equals(c.id).toArray(), [c.id]);
   const editions = useLiveQuery(() => db.editions.where('contentId').equals(c.id).toArray(), [c.id]);
@@ -107,11 +121,21 @@ function AskSheet({ c, kind, onClose }: { c: Content; kind: AskKind; onClose: ()
   const [ep, setEp] = useState('');
   const [page, setPage] = useState('');
   const [withNotes, setWithNotes] = useState(false);
-  const [ai, setAi] = useState<boolean | null>(null);
-  const [thinking, setThinking] = useState(false);
-  const [err, setErr] = useState('');
+  const [ai, setAi] = useState<boolean | null>(() => aiWasReady() || null);
   const [copied, setCopied] = useState('');
-  const [talk, setTalk] = useState<{ question: string; answer: string }[]>([]);
+  const jobs = useJobs();
+  /** Ekrandaki cevaplar: kayıtlı bir cevap ya da hazırlanan iş. Sürmekte olan iş varsa ekran ondan açılır. */
+  const [items, setItems] = useState<(Answer | string)[]>(() => jobs.filter((j) => j.contentId === c.id && j.kind === kind && j.status === 'running').map((j) => j.id));
+  const rows = items.flatMap((i): { question: string; answer: string; status: 'running' | 'done' | 'error'; error?: string; old?: boolean }[] => {
+    if (typeof i !== 'string') return [{ question: i.question, answer: i.answer, status: 'done', old: true }];
+    const j = jobs.find((x) => x.id === i);
+    return j ? [{ question: j.question, answer: j.text, status: j.status, error: j.error }] : [];
+  });
+  const talk = rows.filter((r) => r.status === 'done');
+  const live = rows.find((r) => r.status === 'running');
+  const thinking = !!live;
+  const err = rows[rows.length - 1]?.error;
+  useEffect(() => watchJobs(c.id, kind), [c.id, kind]);
 
   const ctx = useMemo(() => {
     if (!episodes || !events || !editions) return null;
@@ -132,22 +156,25 @@ function AskSheet({ c, kind, onClose }: { c: Content; kind: AskKind; onClose: ()
     return buildPrompt(c, q, ctx!.boundary, withNotes ? c.notes : undefined) + (before ? `\n\nBu konuda daha önce konuştuklarımız:\n${before.slice(-6000)}` : '');
   }
 
-  async function ask(q: string, shown = q) {
+  function ask(q: string, shown = q) {
     if (!q || thinking || !ctx) return;
-    setThinking(true); setErr('');
-    try {
-      const src = kind === 'recommend' || c.status === 'planned' ? { text: '', names: [] } : await getSources(c, ctx.last).catch(() => ({ text: '', names: [] }));
-      const r = await askAI(withSources(promptFor(q), src));
-      const t = now();
-      await db.answers.add({ id: newId(), contentId: c.id, question: shown, answer: r.answer.trim(), spoilerBoundary: ctx.boundary, source: [/gemini/i.test(r.model) ? 'Gemini' : r.model, ...src.names].join(', '), createdAt: t, updatedAt: t });
-      setTalk((x) => [...x, { question: shown, answer: r.answer.trim() }]);
-      setText('');
-    } catch (e) { setErr((e as Error).message); } finally { setThinking(false); }
+    const prompt = promptFor(q);
+    const id = startJob({ contentId: c.id, title: c.originalTitle || c.title, kind, question: shown, boundary: ctx.boundary }, async () => {
+      const sources = kind === 'recommend' || c.status === 'planned' ? { text: '', names: [] } : await quickSources(c, ctx.last);
+      return { prompt: withSources(prompt, sources), sources };
+    });
+    setItems((x) => [...x.filter((i) => typeof i !== 'string' || jobs.find((j) => j.id === i)?.status !== 'error'), id]);
+    setText('');
   }
 
   // Hazır sorularda yazacak bir şey yok; dokununca cevap gelmeye başlar
   const auto = !writing && ai === true && !!ctx;
-  useEffect(() => { if (auto) ask(question, label); }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!auto || items.length) return;
+    // Aynı yere kadar daha önce hazırlanmış cevap varsa bekletmeden onu göster
+    const old = answers.find((a) => a.question === label && a.spoilerBoundary === ctx.boundary);
+    if (old) setItems([old]); else ask(question, label);
+  }, [auto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function go(target: 'copy' | 'chatgpt' | 'claude') {
     if (!question || !ctx) return;
@@ -159,11 +186,12 @@ function AskSheet({ c, kind, onClose }: { c: Content; kind: AskKind; onClose: ()
 
   const title = kind === 'summary' ? summaryLabel(c) : kind === 'explain' ? 'Neyi anlamadın?' : ASK_KINDS[kind].label;
   return (
-    <Sheet title={title} onClose={onClose} className={writing || talk.length ? 'tall' : ''}>
+    <Sheet title={title} onClose={onClose} className={writing || rows.length ? 'tall' : ''}>
       {!ctx || ai === null ? <div className="thinking"><span className="spin" />Hazırlanıyor…</div> : (
         <div className="stack">
-          {talk.map((t, i) => <AnswerView key={i} c={c} a={t} />)}
-          {thinking && <div className="thinking" role="status"><span className="spin" />Cevap hazırlanıyor…</div>}
+          {rows.map((t, i) => t.answer && t.status !== 'error' && <AnswerView key={i} c={c} a={t} writing={t.status === 'running'} />)}
+          {rows.some((t) => t.old) && !thinking && talk.length === 1 && <button className="link" style={{ justifySelf: 'start' }} onClick={() => { setItems([]); ask(question, label); }}>Daha önce hazırlanmıştı. Yeniden hazırla</button>}
+          {live && <div className="thinking" role="status"><span className="spin" /><span>{live.answer ? 'Yazılıyor…' : 'Cevap hazırlanıyor…'}<br /><small>Bu ekrandan çıkabilirsin, cevap hazırlanmaya devam eder.</small></span></div>}
           {err && <div className="card"><p className="error" role="alert">{err}</p>{!writing && <button className="link" onClick={() => ask(question, label)}>Yeniden dene</button>}</div>}
 
           {talk.length > 0 && !thinking && (

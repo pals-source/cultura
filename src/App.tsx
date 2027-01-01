@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import AddSearch from './components/AddSearch';
 import { AddContext } from './components/add';
+import JobNotice from './components/JobNotice';
 import Icon from './components/Icon';
 import { activeTab, MORE, NAV } from './nav';
 import type { ContentType } from './db/types';
@@ -78,6 +79,7 @@ export default function App() {
         </nav>
         <button className="dock-add" onClick={() => setAdding({})} aria-label="Ara ve ekle"><Icon name="search" size={24} /><span>Ara ve ekle</span></button>
       </div>
+      <JobNotice />
       {adding && <AddSearch initialType={adding.type} onClose={() => setAdding(null)} />}
     </AddContext.Provider>
   );

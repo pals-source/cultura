@@ -378,3 +378,8 @@ details summary { cursor: pointer; }
 .notice { margin-bottom: 24px; box-shadow: inset 0 0 0 1.5px var(--danger); }
 .notice p { margin: 4px 0 0; }
 .notice .btn { margin-top: 12px; }
+
+.job-notice-wrap { position: fixed; z-index: 30; left: 14px; right: 14px; bottom: calc(82px + env(safe-area-inset-bottom) * .6); display: flex; justify-content: center; pointer-events: none; }
+.job-notice { pointer-events: auto; display: flex; align-items: center; gap: 12px; width: min(420px, 100%); padding: 11px 12px 11px 18px; border-radius: 22px; background: var(--surface); box-shadow: var(--shadow); animation: fade .3s; }
+.job-notice a { flex: 1; min-width: 0; color: inherit; text-decoration: none; display: grid; font-size: .9375rem; line-height: 1.3; } .job-notice a span { color: var(--primary); } .job-notice b, .job-notice a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 900px) { .job-notice-wrap { left: auto; right: 24px; bottom: 24px; width: 420px; } }
