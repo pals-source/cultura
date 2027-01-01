@@ -35,7 +35,7 @@ export default function TmdbCard() {
           {err && <p className="small field wide" style={{ color: 'var(--danger)', margin: 0 }}>{err}</p>}
         </form>
       )}
-      <p className="small muted" style={{ marginBottom: 0 }}>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      <p className="small muted" style={{ marginBottom: 0 }}>This product uses the TMDB API but is not endorsed or certified by TMDB. Platform bilgisi JustWatch'tan gelir.</p>
     </div>
   );
 }

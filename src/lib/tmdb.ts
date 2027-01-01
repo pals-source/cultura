@@ -261,6 +261,27 @@ export function mapCast(j: CastRes): CastMember[] {
   }).slice(0, 80);
 }
 
+export interface StreamProvider { name: string; logo: string }
+interface StreamRow { provider_name: string; logo_path?: string | null; display_priority?: number }
+interface StreamRes { results?: Record<string, { flatrate?: StreamRow[]; free?: StreamRow[]; ads?: StreamRow[] }> }
+
+/** Aboneliğe dahil ya da ücretsiz platformlar. "… with Ads" ve "… Amazon Channel" gibi türevler tek platform sayılır. */
+export function mapStreams(j: StreamRes, country = 'TR'): StreamProvider[] {
+  const p = j.results?.[country];
+  const out = new Map<string, StreamProvider>();
+  for (const group of [p?.flatrate, p?.free, p?.ads]) {
+    // Asıl platform türevinden önce gelsin ki logosu onunki olsun
+    const rows = (group ?? []).map((r) => ({ r, name: r.provider_name.replace(/\s+((Standard |Basic )?with Ads|(Amazon|Apple TV) Channel)\s*$/i, '') }))
+      .sort((a, b) => Number(a.name !== a.r.provider_name) - Number(b.name !== b.r.provider_name) || (a.r.display_priority ?? 999) - (b.r.display_priority ?? 999));
+    for (const { r, name } of rows) if (r.logo_path && !out.has(name)) out.set(name, { name, logo: `https://image.tmdb.org/t/p/w92${r.logo_path}` });
+  }
+  return [...out.values()];
+}
+
+export async function getStreams(kind: 'movie' | 'tv', id: number): Promise<StreamProvider[]> {
+  return mapStreams(await tmdb<StreamRes>(`${kind}/${id}/watch/providers`));
+}
+
 export async function getCredits(kind: 'movie' | 'tv', id: number): Promise<CastMember[]> {
   return mapCast(await tmdb<CastRes>(`${kind}/${id}/${kind === 'tv' ? 'aggregate_credits' : 'credits'}`));
 }
