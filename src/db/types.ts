@@ -140,6 +140,8 @@ export interface Post {
   thumb?: string;
   summary?: string;
   items?: PostItem[];
+  /** Kaydet'ten gelen gönderide burada listeden çıkarılanlar; eşitlemede geri gelmez */
+  removed?: PostItem[];
   /** Son inceleme ve Kaydet'e son gönderim; ilki yeniyse yeniden gönderilir */
   scannedAt?: string;
   sentAt?: string;

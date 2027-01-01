@@ -28,18 +28,31 @@ async function owner(db: ReturnType<typeof admin>) {
   return data as { user_id: string } | null;
 }
 
+const TALK = /^https:\/\/((www|m|music)\.)?(youtube\.com|youtu\.be|podcasts\.apple\.com)\//;
+/** Veritabanı bir seferde en çok 1000 satır verir; kalanı sayfa sayfa alınır. */
+async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let n = 0; n < 10; n++) {
+    const { data, error } = await page(n * 1000, n * 1000 + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data || []));
+    if ((data || []).length < 1000) break;
+  }
+  return out;
+}
+
 async function saved() {
   const db = admin();
   const first = await owner(db);
   if (!first) return [];
-  const { data, error } = await db.from("items")
-    .select("id,title,summary,source_url,thumbnail,created_at,works!inner(rank,title,medium,creator,year,note,ext_id,poster,created_at)")
-    .eq("user_id", first.user_id).eq("status", "hazir").order("created_at").limit(500);
-  if (error) throw new Error(error.message);
+  const items = await all((a, b) => db.from("items")
+    .select("id,title,summary,source_url,thumbnail,created_at,works(rank,title,medium,creator,year,note,ext_id,poster,created_at)")
+    .eq("user_id", first.user_id).eq("status", "hazir").order("created_at").order("id").range(a, b));
+  // Yapım geçmeyen kayıtlardan yalnızca özeti olan video ve podcastler gider; tarif gibi kayıtlar Kaydet'te kalır
+  const data = items.filter((x) => x.works.length || (x.summary?.trim() && TALK.test(x.source_url || "")));
   // Gönderiye bağlı olmayan kayıtlar (elle eklenmiş olanlar) tek başlıkta toplanır
-  const { data: loose, error: e2 } = await db.from("works")
-    .select("rank,title,medium,creator,year,note,ext_id,poster,created_at").eq("user_id", first.user_id).is("item_id", null).order("created_at").limit(500);
-  if (e2) throw new Error(e2.message);
+  const loose = await all((a, b) => db.from("works")
+    .select("rank,title,medium,creator,year,note,ext_id,poster,created_at").eq("user_id", first.user_id).is("item_id", null).order("created_at").order("id").range(a, b));
   return loose.length ? [...data, { id: "elle", title: null, summary: null, source_url: null, thumbnail: null, created_at: loose[0].created_at, works: loose }] : data;
 }
 

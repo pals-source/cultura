@@ -13,6 +13,7 @@ import { db } from '../db/db';
 import type { Content, Episode } from '../db/types';
 import { useAirInfo } from '../lib/airInfo';
 import { dayTitle, getDiscover, type Discover } from '../lib/discover';
+import { getSavedState, savedBroken } from '../lib/posts';
 import { daysUntil, money, upcomingRenewal } from '../lib/money';
 import { displayTitle, formatDate, today as localDay } from '../lib/text';
 import { getTrends, type Suggestion, type TrendGroup } from '../lib/trends';
@@ -22,6 +23,7 @@ import { FeatureShelf } from './Discover';
 export default function Home() {
   const add = useAdd();
   const sync = useSyncState();
+  const saved = useLiveQuery(getSavedState, []);
   const dueCards = useDueCount();
   const [disc, setDisc] = useState<Discover | null>(null);
   const [social, setSocial] = useState<TrendGroup | null>(null);
@@ -72,6 +74,15 @@ export default function Home() {
           <p>{sync.error}</p>
           <p className="muted small">Yaptıkların bu cihazda duruyor, diğer cihazlarına geçmiyor.{sync.at ? ` Son eşitleme: ${formatDate(sync.at)}.` : ''}</p>
           <Link className="btn" to="/ayarlar">Ayarlar'da düzelt</Link>
+        </div>
+      )}
+
+      {!sync.error && sync.status !== 'off' && savedBroken(saved) && (
+        <div className="card notice" role="alert">
+          <h3>Kaydet bağlantısı çalışmıyor</h3>
+          <p>{saved!.error}</p>
+          <p className="muted small">Kaydet ile Cultura arasında yeni gönderiler geçmiyor.{saved!.at ? ` Son eşitleme: ${formatDate(localDay(new Date(saved!.at)))}.` : ''}</p>
+          <Link className="btn" to="/ayarlar">Ayarlar'da bak</Link>
         </div>
       )}
 

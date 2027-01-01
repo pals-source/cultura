@@ -62,7 +62,8 @@ export function parseBackup(text: string): Backup {
   return validateBackup(raw);
 }
 
-/** Tüm veriyi yedekle değiştirir. Tek işlem: hata olursa mevcut veri korunur. */
+/** Tüm veriyi yedekle değiştirir. Tek işlem: hata olursa mevcut veri korunur.
+    Yedek alındığında henüz olmayan bölümlere (ör. Öneriler) dokunulmaz; yoksa eski yedek onları her cihazdan silerdi. */
 export async function restoreBackup(b: Backup) {
   await flushTombstones();
   const tables = [...TABLES.map((t) => db.table(t)), db.tombstones];
@@ -77,6 +78,7 @@ export async function restoreBackup(b: Backup) {
       for (const r of old) stamp = Math.max(stamp, (r._u ?? 0) + 1);
     }
     for (const t of TABLES) {
+      if (!b.data[t]) continue;
       const keep = new Set(((b.data[t] ?? []) as { id?: string }[]).map((r) => r.id));
       // Yedekte olmayanların silindiği diğer cihazlara da bildirilir; yoksa senkron onları geri getirir
       const gone = (before.get(t) ?? []).filter((id) => !keep.has(id));

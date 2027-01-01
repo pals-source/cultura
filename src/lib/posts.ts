@@ -1,7 +1,7 @@
 import { db, flushTombstones, newId, now } from '../db/db';
 import type { Post, PostItem, PostSource } from '../db/types';
-import { cleanUrl, expandPost, fromPostAI, isInstagram, parsePost, readImage, UNREADABLE, urlOf, youtubeOf, type PostResult } from './post';
-import { fetchJob, fetchSaved, forgetJob, Offline, readPost, sendSaved, startVideo, type JobAnswer } from './server';
+import { cleanUrl, expandPost, isInstagram, parsePost, postQuestion, readImage, UNREADABLE, urlOf, youtubeOf, type PostResult } from './post';
+import { fetchJob, fetchSaved, forgetJob, Offline, readPost, sendSaved, startAsk, startVideo, type JobAnswer } from './server';
 import { getSyncState } from './sync';
 import { normalize } from './text';
 
@@ -31,11 +31,13 @@ export async function savePost(input: string): Promise<Post> {
 
 export async function deletePost(id: string) { await db.posts.delete(id); await db.local.delete(KEY + id); }
 export async function removeItem(p: Post, item: PostItem) {
-  await db.posts.update(p.id, { items: p.items?.filter((x) => !sameWork(x, item)), updatedAt: now() });
+  const drop = p.items?.filter((x) => sameWork(x, item)) ?? [];
+  await db.posts.update(p.id, { items: p.items?.filter((x) => !drop.includes(x)), ...(fromKaydet(p) && { removed: [...(p.removed ?? []), ...drop] }), updatedAt: now() });
 }
 
 /* ---------- İnceleme ---------- */
-export interface Scan { at: number; job?: string; error?: string }
+/** sending: metin ya da görüntüler sunucuya ulaşana kadar uygulama açık kalmalı */
+export interface Scan { at: number; job?: string; sending?: boolean; error?: string }
 const KEY = 'scan:';
 const GIVE_UP = 300_000;
 const CUT = 'İnceleme yarıda kaldı. Yeniden dene.';
@@ -48,26 +50,30 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Bu oturumda ilerleyen incelemeler */
 const active = new Set<string>();
 
-/** Video ve Instagram sunucuda incelenir, sayfa kapansa da sürer. Ekran görüntüsü ve metin doğrudan sorulur. */
+/** İnceleme sunucuda yapılır, uygulama kapansa da sürer. Video ve Instagram yalnızca bağlantıyla, ötekiler metin ve görüntülerle gider. */
 export async function startScan(p: Post, shots: File[] = []): Promise<void> {
   if (active.has(p.id)) return;
-  const job = !shots.length && (p.source === 'youtube' || p.source === 'instagram') ? newId() : undefined;
-  const scan: Scan = { at: Date.now(), job };
+  const byLink = !shots.length && (p.source === 'youtube' || p.source === 'instagram');
+  const scan: Scan = { at: Date.now(), job: newId(), sending: !byLink || undefined };
   active.add(p.id);
   try {
     await put(p.id, scan);
-    if (job) {
-      try { await startVideo(job, p.url!); } catch (e) {
-        // Yanıt yolda kaybolduysa iş sunucuda sürüyor olabilir
-        if (!(e instanceof Offline)) return await finish(p.id, scan, { error: (e as Error).message });
-      }
-      return await poll(p.id, scan);
-    }
     try {
-      const body = await expandPost([p.url, p.text].filter(Boolean).join('\n'), shots.length > 0);
-      const [r, thumb] = await Promise.all([fromPostAI(body, shots), shots[0] && !p.thumb ? small(shots[0]) : undefined]);
-      await finish(p.id, scan, { result: r, thumb });
-    } catch (e) { await finish(p.id, scan, { error: (e as Error).message }); }
+      if (byLink) await startVideo(scan.job!, p.url!);
+      else {
+        const [q, thumb] = await Promise.all([
+          expandPost([p.url, p.text].filter(Boolean).join('\n'), shots.length > 0).then((t) => postQuestion(t, shots)), shots[0] && !p.thumb ? small(shots[0]) : undefined,
+        ]);
+        // Uygulama kapanırsa görüntüler kaybolur; kapak baştan yazılır
+        if (thumb) await db.posts.update(p.id, { thumb });
+        await startAsk(scan.job!, q.prompt, q.images);
+      }
+    } catch (e) {
+      // Yanıt yolda kaybolduysa iş sunucuda sürüyor olabilir
+      if (!(e instanceof Offline) || (!byLink && globalThis.navigator?.onLine === false)) return await finish(p.id, scan, { error: (e as Error).message });
+    }
+    if (scan.sending) await db.transaction('rw', db.local, async () => { if ((await getScan(p.id))?.at === scan.at) await put(p.id, { at: scan.at, job: scan.job }); });
+    await poll(p.id, scan);
   } finally { active.delete(p.id); }
 }
 
@@ -116,6 +122,7 @@ export async function resumeScans() {
   for (const [id, scan] of await getScans()) {
     if (scan.error || active.has(id)) continue;
     if (!scan.job) { await put(id, { at: scan.at, error: CUT }); continue; }
+    if (scan.sending) await put(id, { at: scan.at, job: scan.job });
     active.add(id);
     void poll(id, scan).finally(() => active.delete(id));
   }
@@ -190,37 +197,73 @@ export function fromSaved(rows: unknown[]): Post[] {
 }
 
 const content = (p: Post) => JSON.stringify([p.title, p.summary, p.thumb, p.url, p.items]);
+const fromKaydet = (p: Pick<Post, 'id'>) => p.id.startsWith('kaydet:');
 const origin = (p: Post) => p.id.slice('kaydet:'.length);
+/** Kaydet'e elle eklenenlerin toplandığı gönderi */
+const LOOSE = 'kaydet:elle';
+const without = (items: PostItem[] = [], out: PostItem[] = []) => items.filter((i) => !out.some((r) => sameWork(r, i)));
+/** Kaydet'te verilen andan önce eklenmiş yapımlar */
+function addedBefore(rows: unknown[], id: string, at: number): PostItem[] {
+  const r = rows.find((x) => `kaydet:${(x as { id?: string } | null)?.id}` === id) as { works?: { created_at?: string }[] } | undefined;
+  return r ? fromSaved([{ ...r, works: (r.works ?? []).filter((w) => !(Date.parse(w.created_at ?? '') > at)) }])[0]?.items ?? [] : [];
+}
 let tried = 0;
 /** Kaydet'teki yeni gönderileri ekler. Burada silinen ya da daha önce alınan gönderi yeniden gelmez. */
-export async function importSaved() {
-  if (getSyncState().status !== 'ok' || Date.now() - tried < 2 * 60_000) return;
+export async function importSaved(): Promise<boolean> {
+  if (getSyncState().status !== 'ok' || Date.now() - tried < 2 * 60_000) return false;
   tried = Date.now();
   const last = (await db.local.get('kaydet'))?.value as { at: number; seen: string[] } | undefined;
-  const all = fromSaved((await fetchSaved()).posts);
+  const rows = (await fetchSaved()).posts;
+  const all = fromSaved(rows);
   await flushTombstones();
   const seen = new Set(last?.seen);
-  const [have, gone] = await Promise.all([db.posts.toArray(), Promise.all(all.map(async (p) => (await db.tombstones.bulkGet([`posts:${p.id}`, `posts:${origin(p)}`])).some(Boolean)))]);
-  const urls = new Set(have.filter((p) => p.url && p.items).map((p) => cleanUrl(p.url!)));
+  const [have, scans, gone] = await Promise.all([db.posts.toArray(), getScans(), Promise.all(all.map(async (p) => (await db.tombstones.bulkGet([`posts:${p.id}`, `posts:${origin(p)}`])).some(Boolean)))]);
   const mine = new Map(have.map((p) => [p.id, p]));
-  const fresh = all.filter((p, i) => {
-    const old = mine.get(p.id);
-    // Kaydet yapımları ve kapakları sonradan tamamlar; burada değiştirilmemiş gönderi güncellenir
-    if (old) return old.updatedAt === old.createdAt && content(old) !== content(p);
+  const own = new Map(have.filter((p) => p.url && !fromKaydet(p)).map((p) => [cleanUrl(p.url!), p]));
+  const busyScan = (id: string) => { const s = scans.get(id); return !!s && !s.error; };
+  const fresh: Post[] = [], double: string[] = [];
+  for (const [i, p] of all.entries()) {
+    const old = mine.get(p.id), same = p.url ? own.get(cleanUrl(p.url)) : undefined;
+    if (old) {
+      // Burada incelenmeden duran aynı bağlantı ikinci kart olmasın
+      if (same && !same.items && !same.text && !busyScan(same.id)) double.push(same.id);
+      // Kaydet yapımları ve kapakları sonradan tamamlar. Burada yeniden incelenen gönderiye dokunulmaz, listeden çıkarılanlar geri gelmez
+      if (old.scannedAt) continue;
+      const removed = old.removed ?? (old.updatedAt === old.createdAt ? undefined : without(addedBefore(rows, p.id, Date.parse(old.updatedAt) || Infinity), old.items));
+      const next = removed ? { ...p, items: without(p.items, removed), removed, updatedAt: old.updatedAt } : p;
+      if (content(old) !== content(next)) fresh.push(next);
+      continue;
+    }
+    if (gone[i] && p.id === LOOSE) {
+      // Silinen liste, yalnızca silindikten sonra eklenenlerle yeniden başlar
+      const t = await db.tombstones.get(`posts:${LOOSE}`);
+      const removed = addedBefore(rows, p.id, t?.at ?? Infinity), items = without(p.items, removed);
+      if (items.length) fresh.push({ ...p, items, removed, updatedAt: now() });
+      continue;
+    }
     // Buradan gönderilmiş olan geri alınmaz
-    return !seen.has(p.id) && !mine.has(origin(p)) && !gone[i] && !(p.url && urls.has(cleanUrl(p.url)));
-  });
+    if (seen.has(p.id) || mine.has(origin(p)) || gone[i]) continue;
+    if (!same) { fresh.push(p); continue; }
+    // Bağlantısı burada incelenmeden duruyorsa Kaydet'teki sonucu o kart alır
+    if (!same.items && !busyScan(same.id)) {
+      fresh.push({ ...same, title: same.title ?? p.title, summary: p.summary, thumb: same.thumb ?? p.thumb, items: p.items, scannedAt: now(), sentAt: now(), updatedAt: now() });
+      await db.local.delete(KEY + same.id);
+    }
+  }
   if (fresh.length) await db.posts.bulkPut(fresh);
+  for (const id of double) await deletePost(id);
   await db.local.put({ key: 'kaydet', value: { at: Date.now(), seen: all.map((p) => p.id) } });
+  return true;
 }
 
 /** Burada incelenen ve Kaydet'e henüz gitmemiş gönderiler. Kaydet'ten gelenler geri gönderilmez. */
-export const unsent = (posts: Post[]) => posts.filter((p) => !p.id.startsWith('kaydet:') && !!p.url && !!p.items
+export const unsent = (posts: Post[]) => posts.filter((p) => !fromKaydet(p) && !!p.url && !!p.items
   && (p.items.length > 0 || (!!p.summary && p.source === 'youtube')) && (!p.sentAt || (p.scannedAt ?? '') > p.sentAt));
 
 let failed = 0;
 async function sendPosts() {
   if (getSyncState().status !== 'ok' || Date.now() - failed < 2 * 60_000) return;
+  failed = 0;
   const list = unsent(await db.posts.toArray()).slice(0, 10);
   if (!list.length) return;
   const at = now();
@@ -230,10 +273,25 @@ async function sendPosts() {
   for (const p of list) await db.posts.update(p.id, { sentAt: at });
 }
 
+/** Kaydet bağlantısının bu cihazdaki durumu. Tek seferlik aksama uyarı sayılmaz. */
+export interface SavedState { at?: number; fails: number; error?: string }
+const STATE = 'kaydetDurum';
+export const getSavedState = async () => (await db.local.get(STATE))?.value as SavedState | undefined;
+export const savedBroken = (s?: SavedState) => (s?.fails ?? 0) >= 3;
+
 let busy = false;
-/** Kaydet ile iki yönlü eşitleme: önce buradakiler gider, sonra oradakiler gelir. */
-export async function syncSaved() {
+/** Kaydet ile iki yönlü eşitleme: önce buradakiler gider, sonra oradakiler gelir. force: elle yeniden deneme. */
+export async function syncSaved(force = false) {
   if (busy) return;
   busy = true;
-  try { await sendPosts().catch(() => {}); await importSaved(); } catch { /* sonraki açılışta yeniden denenir */ } finally { busy = false; }
+  if (force) tried = failed = 0;
+  let error: Error | undefined, ran = false;
+  try {
+    await sendPosts().catch((e: Error) => { error = e; });
+    await importSaved().then((r) => { ran = r; }, (e: Error) => { error = e; });
+    const old = await getSavedState();
+    // İnternetin olmaması Kaydet'in sorunu değil
+    if (error) { if (!(error instanceof Offline)) await db.local.put({ key: STATE, value: { at: old?.at, fails: (old?.fails ?? 0) + 1, error: error.message } }); }
+    else if (ran && !failed) await db.local.put({ key: STATE, value: { at: Date.now(), fails: 0 } });
+  } finally { busy = false; }
 }

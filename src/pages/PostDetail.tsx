@@ -59,7 +59,7 @@ export default function PostDetail() {
         {running ? (
           <div className="card" role="status">
             <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="spin" /><h3>{p.source === 'youtube' ? 'Video izleniyor…' : 'Gönderi inceleniyor…'}</h3></div>
-            <p className="muted small" style={{ margin: '6px 0 12px' }}>{scan.job ? 'Uzunluğuna göre birkaç dakika sürebilir. Başka sayfaya geçebilirsin; sonuç burada seni bekler.' : 'Birazdan hazır. Bitene kadar uygulamayı kapatma.'}</p>
+            <p className="muted small" style={{ margin: '6px 0 12px' }}>{scan.sending || !scan.job ? 'Gönderiliyor, birkaç saniye uygulamayı kapatma.' : `${p.source === 'youtube' ? 'Uzunluğuna göre birkaç dakika sürebilir. ' : ''}Uygulamayı kapatabilirsin; sonuç burada seni bekler.`}</p>
             <button className="btn" onClick={() => cancelScan(p.id)}>Vazgeç</button>
           </div>
         ) : scan?.error ? (

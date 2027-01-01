@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, withoutTracking } from '../db/db';
 import type { Post } from '../db/types';
-import { collectWorks, deletePost, fromSaved, getScan, importSaved, savePost, startScan, syncSaved, unsent } from './posts';
+import { collectWorks, deletePost, fromSaved, getSavedState, getScan, importSaved, removeItem, savedBroken, savePost, startScan, syncSaved, unsent } from './posts';
 import { merge, readLocal, samePayload, writeLocal, type Payload } from './sync';
 
-const server = vi.hoisted(() => ({ fetchSaved: vi.fn(), sendSaved: vi.fn(), startVideo: vi.fn(), fetchJob: vi.fn(), forgetJob: vi.fn(), readPost: vi.fn(), askAI: vi.fn(), Offline: class extends Error {} }));
+const server = vi.hoisted(() => ({ fetchSaved: vi.fn(), sendSaved: vi.fn(), startVideo: vi.fn(), fetchJob: vi.fn(), forgetJob: vi.fn(), readPost: vi.fn(), startAsk: vi.fn(), Offline: class extends Error {} }));
 vi.mock('./server', () => server);
 vi.mock('./sync', async (orig) => ({ ...(await orig<object>()), getSyncState: () => ({ status: 'ok' }) }));
 const mem = new Map<string, string>();
@@ -113,4 +113,64 @@ it('gönderi tablosu olmayan eski senkron dosyasıyla birleşir', async () => {
   expect(samePayload(remote, m)).toBe(false);
   await writeLocal(local, m);
   expect(await db.posts.count()).toBe(1);
+});
+
+describe('Kaydet ile birleşme', () => {
+  const w = (title: string, day = '01') => ({ rank: 1, title, medium: 'film', created_at: `2026-12-${day}T00:00:00Z` });
+  const loose = (...works: object[]) => ({ id: 'elle', created_at: '2026-12-01T00:00:00Z', works });
+  let t = Date.now() + 100 * 3600_000;
+  const pull = async (...posts: object[]) => { vi.setSystemTime(t += 300_000); server.fetchSaved.mockResolvedValue({ posts }); await importSaved(); };
+  const titles = async () => (await db.posts.toArray()).map((p) => p.items?.map((i) => i.title));
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); return () => { vi.useRealTimers(); }; });
+
+  it('listeden çıkarılan geri gelmez, sonradan eklenen gelir', async () => {
+    await pull(loose(w('A'), w('B')));
+    const p = (await db.posts.get('kaydet:elle'))!;
+    await removeItem(p, p.items![0]);
+    await pull(loose(w('A'), w('B'), w('C')));
+    expect(await titles()).toEqual([['B', 'C']]);
+  });
+  it('eski sürümde çıkarılmış olan da geri gelmez', async () => {
+    await pull(loose(w('A'), w('B')));
+    await db.posts.update('kaydet:elle', { items: [{ type: 'film', title: 'B' }], updatedAt: '2026-12-05T00:00:00Z' });
+    await pull(loose(w('A'), w('B'), w('C', '09')));
+    expect(await titles()).toEqual([['B', 'C']]);
+  });
+  it('silinen elle eklenenler listesi yalnızca yenilerle döner', async () => {
+    await pull(loose(w('A')));
+    await deletePost('kaydet:elle');
+    await pull(loose(w('A')));
+    expect(await titles()).toEqual([]);
+    await pull(loose(w('A'), { ...w('C'), created_at: new Date(t + 1000).toISOString() }));
+    expect(await titles()).toEqual([['C']]);
+  });
+  it('incelenmemiş aynı bağlantı ikinci kart olmaz', async () => {
+    const url = 'https://youtu.be/abcdefghijk', row = { id: 'z', title: 'V', source_url: 'https://www.youtube.com/watch?v=abcdefghijk', created_at: '2026-12-02T00:00:00Z', works: [w('C')] };
+    const p = await savePost(url);
+    await pull(row); await pull(row);
+    expect((await db.posts.toArray()).map((x) => [x.id, x.items?.length])).toEqual([[p.id, 1]]);
+    expect(unsent(await db.posts.toArray())).toEqual([]);
+    // Önceden oluşmuş çift kart temizlenir
+    await db.posts.bulkPut([...fromSaved([row]), { ...p, items: undefined }]);
+    await pull(row);
+    expect((await db.posts.toArray()).map((x) => x.id)).toEqual(['kaydet:z']);
+  });
+  it('üst üste hata uyarı verir, düzelince kalkar', async () => {
+    const go = async () => { vi.setSystemTime(t += 300_000); await syncSaved(); return savedBroken(await getSavedState()); };
+    server.fetchSaved.mockRejectedValue(new Error('alınamadı'));
+    expect([await go(), await go(), await go()]).toEqual([false, false, true]);
+    server.fetchSaved.mockRejectedValue(new server.Offline());
+    expect((await go(), (await getSavedState())?.fails)).toBe(3);
+    server.fetchSaved.mockResolvedValue({ posts: [] });
+    expect(await go()).toBe(false);
+  });
+});
+
+it('metin de sunucuda incelenir; yarıda kalan iş geri dönünce alınır', async () => {
+  server.startAsk.mockRejectedValue(new server.Offline());
+  server.fetchJob.mockResolvedValue({ answer: '{"title":"T","items":[{"type":"film","title":"Dune"}]}' });
+  const p = await savePost('Dune izleyin');
+  await startScan(p);
+  expect(server.startAsk.mock.calls[0][1]).toContain('Dune izleyin');
+  expect((await db.posts.get(p.id))?.items).toHaveLength(1);
 });

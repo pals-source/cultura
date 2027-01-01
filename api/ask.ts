@@ -25,7 +25,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const keyP = aiKey().catch(() => '');
   if (!(await authorize(req))) return json(req, { error: 'Yetkisiz. Uygulamada senkronun bağlı olması gerekiyor.' }, 401);
-  const { prompt, image, images = image ? [image] : [], job, forget } = (await req.json().catch(() => ({}))) as { prompt?: string; image?: AiImage; images?: AiImage[]; job?: string; forget?: string };
+  const { prompt, image, images = image ? [image] : [], job, forget, background } = (await req.json().catch(() => ({}))) as { prompt?: string; image?: AiImage; images?: AiImage[]; job?: string; forget?: string; background?: boolean };
   if (forget !== undefined) {
     if (!validJob(forget)) return json(req, { error: 'Geçersiz istek.' }, 400);
     await dropJob(forget).catch(() => {});
@@ -36,12 +36,23 @@ export async function POST(req: Request) {
   try {
     const key = await keyP;
     if (!key) return json(req, { error: 'Yapay zekâ henüz açılmamış. Ayarlar → Yapay zekâ bölümünden ücretsiz anahtarını ekle.' }, 400);
+    if (background && validJob(job)) return later(req, key, prompt, images, job);
     if (validJob(job)) return stream(req, key, prompt, job);
     const { answer, model } = await gemini(key, { system: SYSTEM, prompt, images, models: images.length ? VISION() : undefined });
     return json(req, { answer, model });
   } catch (e) {
     return json(req, { error: (e as Error).message }, e instanceof AiError ? e.status : 500);
   }
+}
+
+/** İşi alır almaz yanıt verir; cevap arkada hazırlanıp saklanır ve ?job= ile alınır. */
+function later(req: Request, key: string, prompt: string, images: AiImage[], job: string) {
+  waitUntil((async () => {
+    let r: JobResult;
+    try { const a = await gemini(key, { system: SYSTEM, prompt, images, models: images.length ? VISION() : undefined }); r = { answer: a.answer, model: a.model }; } catch (e) { r = { error: (e as Error).message }; }
+    await writeJob(job, r).catch((e) => console.error('job', (e as Error).message));
+  })());
+  return json(req, { ok: true }, 202);
 }
 
 /** Cevabı satır satır JSON olarak akıtır. Telefon bağlantıyı koparsa da iş sürer ve sonuç saklanır. */

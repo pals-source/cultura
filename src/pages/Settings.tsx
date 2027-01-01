@@ -41,7 +41,7 @@ export default function Settings() {
       const n = counts(b);
       const summary = Object.entries(n).filter(([k, v]) => v && LABELS[k]).map(([k, v]) => `${v} ${LABELS[k]}`).join(', ') || 'boş yedek';
       const synced = !!(await getConfig());
-      if (!window.confirm(`Yedek (${formatDate(b.exportedAt)}): ${summary}.\n\n${synced ? 'Senkron açık: bütün cihazlarındaki' : 'Bu cihazdaki'} TÜM veri bu yedekle değiştirilecek, yedekten sonra eklediklerin silinecek. Devam edilsin mi?`)) return;
+      if (!window.confirm(`Yedek (${formatDate(b.exportedAt)}): ${summary}.\n\n${synced ? 'Senkron açık: bütün cihazlarındaki' : 'Bu cihazdaki'} TÜM veri bu yedekle değiştirilecek, yedekten sonra eklediklerin silinecek.${b.data.posts ? '' : ' Bu yedek Öneriler bölümünden eski olduğu için oradaki gönderilerin olduğu gibi kalacak.'} Devam edilsin mi?`)) return;
       // Önce diğer cihazlardan gelenleri al ki yedekte olmayanlar onlarda da silinsin
       if (synced) await syncNow();
       await restoreBackup(b);
