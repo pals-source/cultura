@@ -6,7 +6,7 @@ import { CollectionPicker } from '../components/Collections';
 import ContentForm from '../components/ContentForm';
 import Icon from '../components/Icon';
 import { findOwned, fromHit, SuggestionSheet } from '../components/Suggest';
-import { BackLink, confirmDelete, Field, More, numOrUndef, Poster, Progress, Section, Sheet, Tile, useStuck } from '../components/ui';
+import { confirmDelete, Field, More, numOrUndef, Poster, Progress, Section, Sheet, Tile, TopBar, useStuck } from '../components/ui';
 import {
   addQuote, addSeason, deleteContent, deleteEdition, deleteSeason, epLabel, isAired, nextEpisode, saveEdition,
   setStatus, sortEpisodes, spoilerBoundary, unwatchEpisode, updateContent, watchEpisode, watchSeason,
@@ -58,10 +58,7 @@ export default function ContentDetail() {
 
   return (
     <>
-      <div className={'topbar' + (stuck ? ' stuck' : '')}>
-        <div className="topbar-side"><BackLink to="/arsiv" label="Geri" /></div>
-        <span className="topbar-title" aria-hidden>{t.main}</span>
-        <div className="topbar-side end">
+      <TopBar title={t.main} stuck={stuck} back={{ to: '/arsiv', label: 'Geri' }} actions={
           <details className="menu" ref={menu}>
             <summary className="icon-btn" aria-label="Diğer işlemler"><Icon name="more" /></summary>
             <div className="menu-pop" onClick={() => { if (menu.current) menu.current.open = false; }}>
@@ -70,8 +67,7 @@ export default function ContentDetail() {
               <button style={{ color: 'var(--danger)' }} onClick={remove}>Sil<Icon name="trash" size={18} /></button>
             </div>
           </details>
-        </div>
-      </div>
+      } />
 
       <div className="hero">
         <div className="hero-bg" aria-hidden>{extras?.backdrop ? <img src={extras.backdrop} alt="" /> : c.coverUrl ? <img className="soft" src={c.coverUrl} alt="" /> : null}</div>
