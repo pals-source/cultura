@@ -25,19 +25,19 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const keyP = aiKey().catch(() => '');
   if (!(await authorize(req))) return json(req, { error: 'Yetkisiz. Uygulamada senkronun bağlı olması gerekiyor.' }, 401);
-  const { prompt, image, job, forget } = (await req.json().catch(() => ({}))) as { prompt?: string; image?: AiImage; job?: string; forget?: string };
+  const { prompt, image, images = image ? [image] : [], job, forget } = (await req.json().catch(() => ({}))) as { prompt?: string; image?: AiImage; images?: AiImage[]; job?: string; forget?: string };
   if (forget !== undefined) {
     if (!validJob(forget)) return json(req, { error: 'Geçersiz istek.' }, 400);
     await dropJob(forget).catch(() => {});
     return json(req, { ok: true });
   }
   if (!prompt || prompt.length > 80000) return json(req, { error: 'Soru boş ya da çok uzun.' }, 400);
-  if (image && (!/^image\/(jpeg|png|webp)$/.test(image.mime) || typeof image.data !== 'string' || image.data.length > 4_000_000)) return json(req, { error: 'Görsel okunamadı ya da çok büyük.' }, 400);
+  if (!Array.isArray(images) || images.length > 6 || images.some((i) => !/^image\/(jpeg|png|webp)$/.test(i?.mime) || typeof i.data !== 'string') || images.reduce((n, i) => n + i.data.length, 0) > 4_200_000) return json(req, { error: 'Görsel okunamadı ya da çok büyük.' }, 400);
   try {
     const key = await keyP;
     if (!key) return json(req, { error: 'Yapay zekâ henüz açılmamış. Ayarlar → Yapay zekâ bölümünden ücretsiz anahtarını ekle.' }, 400);
     if (validJob(job)) return stream(req, key, prompt, job);
-    const { answer, model } = await gemini(key, { system: SYSTEM, prompt, image });
+    const { answer, model } = await gemini(key, { system: SYSTEM, prompt, images });
     return json(req, { answer, model });
   } catch (e) {
     return json(req, { error: (e as Error).message }, e instanceof AiError ? e.status : 500);

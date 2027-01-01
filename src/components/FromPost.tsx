@@ -1,14 +1,16 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { db } from '../db/db';
 import { CONTENT_TYPES } from '../db/types';
 import { searchBooks } from '../lib/books';
-import { expandPost, fromPostAI, guessTitles, urlOf } from '../lib/post';
+import { clearScan, expandPost, followScan, fromPostAI, getScan, guessTitles, isInstagram, MAX_SHOTS, saveScan, startScan, urlOf, youtubeOf } from '../lib/post';
 import { aiReady } from '../lib/server';
 import { getTmdbKey, searchMedia } from '../lib/tmdb';
-import type { Suggestion } from '../lib/trends';
+import { resolveSuggestion, suggestionKey, type Suggestion } from '../lib/trends';
 import Icon from './Icon';
-import { fromHit, SuggestionSheet, useResolved } from './Suggest';
-import { Poster, Sheet } from './ui';
+import { addSuggestion, findOwned, fromHit, SuggestionSheet, useResolved } from './Suggest';
+import { Poster, Row, Sheet } from './ui';
 
 /** Adı bilinen ama türü bilinmeyen başlık için kitap, film ve dizi adayları. */
 async function candidates(title: string): Promise<Suggestion[]> {
@@ -19,71 +21,126 @@ async function candidates(title: string): Promise<Suggestion[]> {
   ];
 }
 
+/** "Gönderiden ekle" satırı; arkada süren ya da hazır olan incelemeyi de gösterir. */
+export function PostRow({ onClick }: { onClick: () => void }) {
+  const scan = useLiveQuery(getScan, []);
+  const sub = scan?.status === 'running' ? 'Video inceleniyor…'
+    : scan?.status === 'done' ? `Son inceleme: ${scan.result!.items.length} öneri`
+    : 'YouTube videosu, Instagram gönderisi ya da ekran görüntüsü';
+  return <Row icon="share" tone="purple" title="Gönderiden ekle" sub={sub} onClick={onClick} />;
+}
+
 export default function FromPost({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState('');
-  const [image, setImage] = useState<File | null>(null);
+  const [images, setImages] = useState<File[]>([]);
   const [ai, setAi] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [found, setFound] = useState<Suggestion[] | null>(null);
+  const [picked, setPicked] = useState<Suggestion[] | null>(null);
   const [names, setNames] = useState<string[] | null>(null);
   const [open, setOpen] = useState<Suggestion | null>(null);
+  const [adding, setAdding] = useState<string[]>([]);
   const file = useRef<HTMLInputElement>(null);
-  const shot = useMemo(() => (image ? URL.createObjectURL(image) : ''), [image]);
-  useEffect(() => () => { if (shot) URL.revokeObjectURL(shot); }, [shot]);
-  useEffect(() => { aiReady().then(setAi).catch(() => setAi(false)); }, []);
-  const items = useResolved(found ?? []);
+  const shots = useMemo(() => images.map((f) => URL.createObjectURL(f)), [images]);
+  useEffect(() => () => shots.forEach((u) => URL.revokeObjectURL(u)), [shots]);
+  useEffect(() => { aiReady().then(setAi).catch(() => setAi(false)); void followScan(); }, []);
+  const scan = useLiveQuery(getScan, []);
+  const contents = useLiveQuery(() => db.contents.toArray(), []);
+  const result = scan?.status === 'done' ? scan.result : undefined;
+  const items = useResolved(picked ?? result?.items ?? []);
+  const video = !!youtubeOf(text);
+  const insta = isInstagram(text);
+  const needShot = insta && !images.length && text.replace(urlOf(text)!, '').trim().length < 3;
 
   async function find() {
-    setBusy(true); setErr(''); setFound(null); setNames(null);
+    setBusy(true); setErr(''); setPicked(null); setNames(null);
     try {
-      const body = urlOf(text) ? await expandPost(text) : text;
+      if (ai && video && !images.length) {
+        // Uzun sürer; sunucuda ilerler, bu sayfa kapansa da sonuç saklanır
+        void startScan(text.trim()).catch((e) => setErr((e as Error).message));
+        setText('');
+        return;
+      }
+      const body = await expandPost(text, images.length > 0);
       if (ai) {
-        const r = await fromPostAI(body, image ?? undefined);
-        setFound(r);
-        if (!r.length) setErr('Bu gönderide film, dizi ya da kitap adı bulamadım.');
+        const r = await fromPostAI(body, images);
+        await saveScan({ status: 'done', text: body, at: Date.now(), result: r });
+        setText(''); setImages([]);
       } else {
         const g = guessTitles(body);
         setNames(g);
-        if (!g.length) setErr('Metinde başlığa benzeyen bir şey bulamadım. Başlığı tırnak içine alıp yeniden dene.');
+        if (!g.length) setErr(video ? 'Videonun içine bakabilmem için yapay zekânın açık olması gerekiyor.' : 'Metinde başlığa benzeyen bir şey bulamadım. Başlığı tırnak içine alıp yeniden dene.');
       }
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
 
   async function lookup(n: string) {
     setBusy(true); setErr('');
-    try { const c = await candidates(n); setFound(c); if (!c.length) setErr(`“${n}” için sonuç bulunamadı.`); } finally { setBusy(false); }
+    try { const c = await candidates(n); setPicked(c); if (!c.length) setErr(`“${n}” için sonuç bulunamadı.`); } finally { setBusy(false); }
   }
+
+  async function add(s: Suggestion) {
+    const k = suggestionKey(s);
+    setAdding((a) => [...a, k]); setErr('');
+    try { await addSuggestion(await resolveSuggestion(s).catch(() => s), 'planned'); } catch (e) { setErr((e as Error).message); } finally { setAdding((a) => a.filter((x) => x !== k)); }
+  }
+
+  const reset = () => { void clearScan(); setPicked(null); setNames(null); setErr(''); };
 
   return (
     <Sheet title="Gönderiden ekle" onClose={onClose} className="tall">
       <div className="stack">
-        <p className="muted" style={{ margin: 0 }}>Instagram, TikTok, X ya da YouTube'da gördüğün önerinin metnini, bağlantısını ya da ekran görüntüsünü buraya bırak.</p>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} aria-label="Gönderi metni ya da bağlantısı" placeholder={'Örn.\n1. Past Lives\n2. “Kürk Mantolu Madonna”'} />
-        {image && <div className="shot"><img src={shot} alt="Seçilen ekran görüntüsü" /><button type="button" className="close-btn" aria-label="Görüntüyü kaldır" onClick={() => setImage(null)}><Icon name="close" size={14} /></button></div>}
-        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { setImage(e.target.files?.[0] ?? null); e.target.value = ''; }} />
-        <div className="row">
-          <button className="btn primary" style={{ flex: 1 }} disabled={busy || ai === null || (!text.trim() && !image)} onClick={find}>{busy ? 'Bakıyorum…' : 'Önerileri bul'}</button>
-          {ai && <button className="btn" onClick={() => file.current?.click()}><Icon name="photo" size={20} />Görüntü</button>}
-        </div>
-        {ai === false && <p className="small muted" style={{ margin: 0 }}>Ekran görüntüsünden okumak ve düz metindeki adları tanımak için <Link to="/ayarlar" onClick={onClose}>yapay zekâyı aç</Link>. Şimdilik listelenmiş ya da tırnak içindeki adları bulurum. iPhone'da görüntüdeki yazıya basılı tutup kopyalayabilirsin.</p>}
-        {err && <p className="error" role="alert">{err}</p>}
+        {scan?.status === 'running' ? (
+          <div className="card" role="status">
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="spin" /><h3>Video izleniyor…</h3></div>
+            <p className="muted small" style={{ margin: '6px 0 12px' }}>Uzunluğuna göre birkaç dakika sürebilir. Bu sayfayı kapatabilirsin; sonuç burada seni bekler.</p>
+            <button className="btn" onClick={reset}>Vazgeç</button>
+          </div>
+        ) : result && !picked ? (
+          <>
+            {result.summary && <div className="card"><h3>Özet</h3><p className="prose" style={{ marginTop: 4 }}>{result.summary}</p></div>}
+            {result.items.length ? <h3>{result.items.length} öneri bulundu</h3> : <p className="muted" style={{ margin: 0 }}>İçinde film, dizi ya da kitap adı bulamadım.</p>}
+          </>
+        ) : (
+          <>
+            <p className="muted" style={{ margin: 0 }}>YouTube bağlantısını yapıştır, videoyu senin için izleyeyim. Instagram ve diğerlerinde ekran görüntüsü ekle ya da metni yapıştır.</p>
+            <textarea value={text} onChange={(e) => setText(e.target.value)} aria-label="Gönderi metni ya da bağlantısı" placeholder={'https://youtu.be/…\nya da\n1. Past Lives\n2. “Kürk Mantolu Madonna”'} />
+            {shots.length > 0 && <div className="shots">{shots.map((u, i) => (
+              <div className="shot" key={u}><img src={u} alt={`${i + 1}. ekran görüntüsü`} /><button type="button" className="close-btn" aria-label={`${i + 1}. görüntüyü kaldır`} onClick={() => setImages((l) => l.filter((_, n) => n !== i))}><Icon name="close" size={14} /></button></div>
+            ))}</div>}
+            <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; setImages((l) => [...l, ...f].slice(0, MAX_SHOTS)); e.target.value = ''; }} />
+            {insta && ai && <p className="small muted" style={{ margin: 0 }}>Instagram videolarını bağlantıdan açmaya izin vermiyor. Açıklamayı “devamı”na dokunup açarak ya da önerilerin göründüğü anlarda ekran görüntüsü al, en çok {MAX_SHOTS} tanesini buraya ekle.</p>}
+            <div className="row">
+              <button className={`btn${needShot && ai ? '' : ' primary'}`} style={{ flex: 1 }} disabled={busy || ai === null || needShot || (!text.trim() && !images.length)} onClick={find}>{busy ? 'Bakıyorum…' : video && ai && !images.length ? 'Videoyu incele' : 'Önerileri bul'}</button>
+              {ai && <button className={`btn${needShot ? ' primary' : ''}`} disabled={busy || images.length >= MAX_SHOTS} onClick={() => file.current?.click()}><Icon name="photo" size={20} />Görüntü</button>}
+            </div>
+            {ai === false && <p className="small muted" style={{ margin: 0 }}>Videoları izlemek, ekran görüntüsünden okumak ve düz metindeki adları tanımak için <Link to="/ayarlar" onClick={onClose}>yapay zekâyı aç</Link>. Şimdilik listelenmiş ya da tırnak içindeki adları bulurum.</p>}
+          </>
+        )}
+        {(err || scan?.error) && <p className="error" role="alert">{err || scan?.error}</p>}
         {names && names.length > 0 && (
           <div><h3 style={{ marginBottom: 8 }}>Hangisi?</h3>
             <div className="chips" style={{ flexWrap: 'wrap' }}>{names.map((n) => <button key={n} className="chip" onClick={() => lookup(n)}>{n}</button>)}</div></div>
         )}
         {items.length > 0 && (
-          <div className="hits">
-            {items.map((s, i) => (
-              <button key={i} className="hit" onClick={() => setOpen(s)}>
-                <Poster src={s.poster} title={s.title} />
-                <span className="hit-main"><b>{s.title}</b>{s.local && <span className="subtitle">{s.local}</span>}
-                  <span className="small muted" style={{ display: 'block' }}>{[CONTENT_TYPES[s.type], s.creator, s.year].filter(Boolean).join(' · ')}</span></span>
-                <span className="row-chev"><Icon name="chevron" size={16} /></span>
-              </button>
-            ))}
+          <div className="hits" style={{ marginTop: 0 }}>
+            {items.map((s) => {
+              const k = suggestionKey(s), owned = findOwned(contents, s), wait = adding.includes(k);
+              return (
+                <div key={k} className="hit split">
+                  <button type="button" className="hit-open" onClick={() => setOpen(s)}>
+                    <Poster src={s.poster} title={s.title} />
+                    <span className="hit-main"><b>{s.title}</b>{s.local && s.local !== s.title && <span className="subtitle">{s.local}</span>}
+                      <span className="small muted" style={{ display: 'block' }}>{[CONTENT_TYPES[s.type], s.creator, s.year].filter(Boolean).join(' · ')}</span></span>
+                  </button>
+                  <button type="button" className="add-plus" disabled={!!owned || wait} onClick={() => add(s)} aria-label={owned ? `${s.title} arşivinde` : `${s.title} listeme ekle`}>
+                    {wait ? <span className="spin" /> : <Icon name={owned ? 'check' : 'plus'} size={18} />}</button>
+                </div>
+              );
+            })}
           </div>
         )}
+        {(result || picked) && scan?.status !== 'running' && <button className="btn block" onClick={reset}>Yeni gönderi incele</button>}
       </div>
       {open && <SuggestionSheet s={open} onClose={() => setOpen(null)} />}
     </Sheet>

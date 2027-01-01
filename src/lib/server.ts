@@ -76,7 +76,7 @@ export async function streamAI(job: string, prompt: string, signal: AbortSignal,
 export const fetchJob = (job: string) => call<JobAnswer>(`ask?job=${job}`);
 export const forgetJob = (job: string) => call('ask', { method: 'POST', body: JSON.stringify({ forget: job }) }).catch(() => {});
 
-export const askAI = (prompt: string, image?: { mime: string; data: string }) => call<{ answer: string; model: string }>('ask', { method: 'POST', body: JSON.stringify({ prompt, image }) });
+export const askAI = (prompt: string, images?: { mime: string; data: string }[]) => call<{ answer: string; model: string }>('ask', { method: 'POST', body: JSON.stringify({ prompt, images }) });
 
 const READY = 'cultura.ai';
 /** Son bilinen durum; sunucunun yanıtını beklemeden başlamak için. */
@@ -89,6 +89,8 @@ export async function aiReady(): Promise<boolean> {
   return ok;
 }
 export const saveAiKey = (key: string | null) => call<{ ok: boolean }>('ai-key', { method: 'POST', body: JSON.stringify({ key }) });
+/** YouTube videosunu sunucuda inceletmeye başlar; sonuç fetchJob ile alınır. */
+export const startVideo = (job: string, url: string) => call('video', { method: 'POST', body: JSON.stringify({ job, url }) });
 export const readPost = (url: string) => call<{ text: string }>('post', { method: 'POST', body: JSON.stringify({ url }) });
 export const fetchTrends = (force: boolean) => call<Trends>('trends', { method: 'POST', body: JSON.stringify({ force }) });
 
