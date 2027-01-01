@@ -58,7 +58,7 @@ export default function Settings() {
 
   return (
     <section className="stack">
-      <PageHeader title="Ayarlar" back={{ to: '/', label: 'Bugün' }} />
+      <PageHeader title="Ayarlar" back={{ to: '/', label: 'Geri' }} />
 
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Görünüm</h2>

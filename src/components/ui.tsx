@@ -84,12 +84,17 @@ export function TopBar({ title, stuck, back, actions, bare }: { title: string; s
   );
 }
 
-/** Büyük başlık; kaydırınca üstteki saydam çubuğa küçülür. */
+/** Ayarlar'ın girişi: sağ üstteki profil halkası. */
+function ProfileRing() {
+  return <Link to="/ayarlar" className="profile" aria-label="Profil ve ayarlar" title="Ayarlar"><span><Icon name="person" size={20} /></span></Link>;
+}
+
+/** Büyük başlık; kaydırınca üstteki saydam çubuğa küçülür. Geri düğmesi olmayan sayfalar ana sekmedir, profil halkası onlarda durur. */
 export function PageHeader({ title, eyebrow, back, actions }: { title: string; eyebrow?: string; back?: { to: string; label: string }; actions?: ReactNode }) {
   const [ref, stuck] = useStuck();
   return (
     <>
-      <TopBar title={title} stuck={stuck} back={back} actions={actions} bare={!!eyebrow && !back && !actions} />
+      <TopBar title={title} stuck={stuck} back={back} actions={back ? actions : <>{actions}<ProfileRing /></>} bare={!!eyebrow && !back && !actions} />
       <header className="large-title">
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1 ref={ref}>{title}</h1>
