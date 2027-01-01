@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapChannels, mapDetail, mapSearch, mapStreams, mediaLinks, rankHits, spellings } from './tmdb';
+import { mapChannels, mapDetail, mapSearch, mapStreams, mediaLinks, rankHits, spellings, withApple } from './tmdb';
 
 describe('TMDB', () => {
   it('Türkçe harfsiz ve ayrı yazımları da arar', () => {
@@ -59,6 +59,14 @@ describe('TMDB', () => {
   it('kanal yalnızca Türk dizisinde gösterilir', () => {
     expect(mapChannels({ origin_country: ['TR'], networks: [{ name: 'NOW', origin_country: 'TR' }] })).toEqual([{ name: 'NOW' }]);
     expect(mapChannels({ origin_country: ['US'], networks: [{ name: 'HBO', origin_country: 'US' }] })).toEqual([]);
+  });
+  it('Apple yapımında Türkiye listesinde olmasa da Apple TV çıkar', () => {
+    const tvPlus = { name: 'TV+', logo: 'x' };
+    expect(withApple({ networks: [{ name: 'Apple TV' }] }, [tvPlus])).toEqual([{ name: 'Apple TV' }, tvPlus]);
+    expect(withApple({ networks: [{ name: 'Apple TV+' }] }, [{ name: 'Apple TV+', logo: 'y' }])).toHaveLength(1);
+    expect(withApple({ production_companies: [{ name: 'Apple Studios' }] }, [])).toEqual([{ name: 'Apple TV' }]);
+    expect(withApple({ networks: [{ name: 'HBO' }], production_companies: [{ name: 'Apple Corps' }] }, [tvPlus])).toEqual([tvPlus]);
+    expect(mapDetail({ id: 1, name: 'Silo', networks: [{ name: 'Apple TV' }], 'watch/providers': { results: { TR: { flatrate: [{ provider_name: 'TV+' }] } } } }, 'tv').providers).toEqual(['Apple TV', 'TV+']);
   });
   it('film: yönetmen ve belgesel tespiti', () => {
     const d = mapDetail({ id: 9, title: 'X', runtime: 90, genres: [{ id: 99, name: 'Belgesel' }], credits: { crew: [{ name: 'Y', job: 'Director' }, { name: 'Z', job: 'Writer' }] } }, 'movie');
