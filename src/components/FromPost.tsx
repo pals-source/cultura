@@ -3,12 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { db } from '../db/db';
 import { searchBooks } from '../lib/books';
-import { expandPost, guessTitles, isInstagram, MAX_SHOTS, urlOf, youtubeOf } from '../lib/post';
+import { expandPost, guessTitles, isInstagram, isPodcast, MAX_SHOTS, urlOf, youtubeOf } from '../lib/post';
 import { getScans, savePost, startScan } from '../lib/posts';
 import { aiReady } from '../lib/server';
 import { getTmdbKey, searchMedia } from '../lib/tmdb';
 import { suggestionKey, type Suggestion } from '../lib/trends';
+import { isTalk } from '../lib/talks';
 import Icon from './Icon';
+import { TALKS } from './Talk';
 import { fromHit, SuggestionSheet } from './Suggest';
 import { Row, Sheet } from './ui';
 import { WorkRow } from './Works';
@@ -25,11 +27,11 @@ async function candidates(title: string): Promise<Suggestion[]> {
 /** "Gönderiden ekle" satırı; arkada süren incelemeyi de gösterir. */
 export function PostRow({ onClick }: { onClick: () => void }) {
   const n = [...(useLiveQuery(getScans, [])?.values() ?? [])].filter((s) => !s.error).length;
-  return <Row icon="share" tone="purple" title="Gönderiden ekle" sub={n ? `${n > 1 ? `${n} gönderi` : 'Gönderi'} inceleniyor…` : 'YouTube videosu, Instagram gönderisi ya da ekran görüntüsü'} onClick={onClick} />;
+  return <Row icon="share" tone="purple" title="Gönderiden ekle" sub={n ? `${n > 1 ? `${n} gönderi` : 'Gönderi'} inceleniyor…` : 'YouTube, podcast, Instagram ya da ekran görüntüsü'} onClick={onClick} />;
 }
 
 /** Gönderi ekleme sayfası. Kaydedince gönderinin kendi sayfasına geçer; inceleme orada sürer. */
-export default function FromPost({ initial = '', onClose, onSaved }: { initial?: string; onClose: () => void; onSaved?: () => void }) {
+export default function FromPost({ initial = '', talk, onClose, onSaved }: { initial?: string; /** YouTube ve podcast bölümünden açıldı */ talk?: boolean; onClose: () => void; onSaved?: () => void }) {
   const nav = useNavigate();
   const [text, setText] = useState(initial);
   const [images, setImages] = useState<File[]>([]);
@@ -53,7 +55,7 @@ export default function FromPost({ initial = '', onClose, onSaved }: { initial?:
       // Daha önce incelenmiş bağlantı yeniden incelenmez; sonucu hazır
       if (scan && (!p.items || images.length)) void startScan(p, images);
       (onSaved ?? onClose)();
-      nav(`/kesfet/oneriler/${encodeURIComponent(p.id)}`);
+      nav(`${isTalk(p) ? TALKS : '/kesfet/oneriler'}/${encodeURIComponent(p.id)}`);
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   }
 
@@ -63,7 +65,7 @@ export default function FromPost({ initial = '', onClose, onSaved }: { initial?:
     try {
       const g = guessTitles(await expandPost(text));
       setNames(g);
-      if (!g.length) setErr(isInstagram(text) || youtubeOf(text) ? 'Gönderinin içine bakabilmem için yapay zekânın açık olması gerekiyor.' : 'Metinde başlığa benzeyen bir şey bulamadım. Başlığı tırnak içine alıp yeniden dene.');
+      if (!g.length) setErr(isInstagram(text) || youtubeOf(text) || isPodcast(text) ? 'Gönderinin içine bakabilmem için yapay zekânın açık olması gerekiyor.' : 'Metinde başlığa benzeyen bir şey bulamadım. Başlığı tırnak içine alıp yeniden dene.');
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
   async function lookup(n: string) {
@@ -73,15 +75,15 @@ export default function FromPost({ initial = '', onClose, onSaved }: { initial?:
   const pick = (files: File[]) => setImages((l) => [...l, ...files.filter((f) => f.type.startsWith('image/'))].slice(0, MAX_SHOTS));
 
   return (
-    <Sheet title="Gönderi ekle" onClose={onClose} className="tall">
+    <Sheet title={talk ? 'Video ya da podcast ekle' : 'Gönderi ekle'} onClose={onClose} className="tall">
       <div className="stack">
-        <p className="muted" style={{ margin: 0 }}>YouTube ya da Instagram bağlantısını yapıştır, senin için inceleyeyim. Diğerlerinde ekran görüntüsü ekle ya da metni yapıştır.</p>
-        <textarea value={text} rows={3} onPaste={(e) => { const f = [...e.clipboardData.files]; if (f.length && ai) { e.preventDefault(); pick(f); } }} onChange={(e) => setText(e.target.value)} aria-label="Gönderi bağlantısı ya da metni" placeholder="https://www.instagram.com/p/…" />
+        <p className="muted" style={{ margin: 0 }}>{talk ? 'YouTube, Apple Podcasts ya da Spotify bölümünün bağlantısını yapıştır; özetini, bölümlerini ve püf noktalarını çıkarayım.' : 'YouTube, podcast ya da Instagram bağlantısını yapıştır, senin için inceleyeyim. Diğerlerinde ekran görüntüsü ekle ya da metni yapıştır.'}</p>
+        <textarea value={text} rows={3} onPaste={(e) => { const f = [...e.clipboardData.files]; if (f.length && ai) { e.preventDefault(); pick(f); } }} onChange={(e) => setText(e.target.value)} aria-label="Gönderi bağlantısı ya da metni" placeholder={talk ? 'https://youtu.be/…' : 'https://www.instagram.com/p/…'} />
         {shots.length > 0 && <div className="shots">{shots.map((u, i) => (
           <div className="shot" key={u}><img src={u} alt={`${i + 1}. ekran görüntüsü`} /><button type="button" className="close-btn" aria-label={`${i + 1}. görüntüyü kaldır`} onClick={() => setImages((l) => l.filter((_, n) => n !== i))}><Icon name="close" size={14} /></button></div>
         ))}</div>}
         <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { pick([...(e.target.files ?? [])]); e.target.value = ''; }} />
-        {ai && images.length < MAX_SHOTS && <button className="link" style={{ justifySelf: 'start' }} disabled={busy} onClick={() => file.current?.click()}>Ekran görüntüsü ekle</button>}
+        {ai && !talk && images.length < MAX_SHOTS && <button className="link" style={{ justifySelf: 'start' }} disabled={busy} onClick={() => file.current?.click()}>Ekran görüntüsü ekle</button>}
         <div className="stack" style={{ gap: 10 }}>
           <button className="btn primary block" disabled={busy || ai === null || (!text.trim() && !images.length)} onClick={() => (ai ? save(true) : guess())}>{ai === false ? (busy ? 'Bakıyorum…' : 'Önerileri bul') : 'Kaydet ve incele'}</button>
           {link && !images.length && <button className="btn block" disabled={busy} onClick={() => save(false)}>Şimdilik yalnızca kaydet</button>}
