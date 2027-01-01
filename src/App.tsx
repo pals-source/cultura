@@ -4,6 +4,7 @@ import AddSearch from './components/AddSearch';
 import { AddContext } from './components/add';
 import JobNotice from './components/JobNotice';
 import Icon from './components/Icon';
+import { FreshBadge, TALKS } from './components/Talk';
 import { BarSlot } from './components/ui';
 import { activeTab, MORE, NAV } from './nav';
 import type { ContentType } from './db/types';
@@ -15,6 +16,7 @@ import KnowledgePage from './pages/Knowledge';
 import PostDetail from './pages/PostDetail';
 import RoadMode from './pages/RoadMode';
 import Settings from './pages/Settings';
+import Talks from './pages/Talks';
 import Suggestions from './pages/Suggestions';
 import Stats from './pages/Stats';
 import Subscriptions from './pages/Subscriptions';
@@ -87,6 +89,8 @@ export default function App() {
           <Route path="/kesfet" element={<Discover />} />
           <Route path="/kesfet/oneriler" element={<Suggestions />} />
           <Route path="/kesfet/oneriler/:id" element={<PostDetail />} />
+          <Route path="/ozetler" element={<Talks />} />
+          <Route path="/ozetler/:id" element={<PostDetail talk />} />
           <Route path="/arsiv/*" element={<Archive />} />
           <Route path="/bilgi/*" element={<KnowledgePage />} />
           <Route path="/uyelikler/*" element={<Subscriptions />} />
@@ -100,7 +104,7 @@ export default function App() {
         <div className="brand">Cultura</div>
         <nav className="tabbar" aria-label="Ana menü">
           {NAV.map((n) => (
-            <Link key={n.to} {...link(n.to)}><Icon name={n.icon} size={24} />{n.label}</Link>
+            <Link key={n.to} {...link(n.to)}><Icon name={n.icon} size={24} />{n.label}{n.to === TALKS && <FreshBadge />}</Link>
           ))}
           <span className="side-only side-label">Daha fazla</span>
           {MORE.map((n) => <Link key={n.to} {...link(n.to, ' side-only')}><Icon name={n.icon} size={22} />{n.label}</Link>)}

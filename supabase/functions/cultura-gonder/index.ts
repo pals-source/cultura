@@ -2,9 +2,11 @@
 //   { url }              → { caption, author, cover, images[], videos[] }  (Instagram gönderisi)
 //   { action: "kayitlar" } → { posts[] }  (Kaydet'teki gönderilerde geçen film, dizi ve kitaplar; yalnızca okur)
 //   { action: "ekle", posts[] } → { ok }  (Cultura'da incelenmiş gönderileri hazır kayıt olarak ekler; yeniden incelemez)
+//   { action: "takip" | "takipEkle" | "takipCik" | "takipGizle" | "takipAra" } → takip.ts: kanallar, yeni bölümler, ekleme ve çıkarma
 // Cultura sunucusu (Vercel) çağırır. Kaydet projesinde (Content Bookmark) çalışır ve oradaki APIFY_TOKEN'ı kullanır;
-// yalnızca "ekle" yazar; var olan kaydı değiştirmez, silmez. Yetki: çağıran, Cultura'nın özel veri reposuna erişebilen GitHub anahtarını taşımalı.
+// "ekle" Kaydet'in kendi kayıtlarını değiştirmez, silmez; "takip…" yalnızca takip tablolarına yazar. Yetki: çağıran, Cultura'nın özel veri reposuna erişebilen GitHub anahtarını taşımalı.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { takip, UserError } from "./takip.ts";
 
 const json = (b: unknown, status = 200) => Response.json(b, { status });
 const DATA_REPO = "pals-source/cultura-data";
@@ -28,7 +30,7 @@ async function owner(db: ReturnType<typeof admin>) {
   return data as { user_id: string } | null;
 }
 
-const TALK = /^https:\/\/((www|m|music)\.)?(youtube\.com|youtu\.be|podcasts\.apple\.com)\//;
+const TALK = /^https:\/\/((www|m|music)\.)?(youtube\.com|youtu\.be|podcasts\.apple\.com|open\.spotify\.com)\//;
 /** Veritabanı bir seferde en çok 1000 satır verir; kalanı sayfa sayfa alınır. */
 async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
   const out: T[] = [];
@@ -46,7 +48,7 @@ async function saved() {
   const first = await owner(db);
   if (!first) return [];
   const items = await all((a, b) => db.from("items")
-    .select("id,title,summary,source_url,thumbnail,created_at,works(rank,title,medium,creator,year,note,ext_id,poster,created_at)")
+    .select("id,title,summary,source_url,thumbnail,created_at,kind,author,duration,subcategory,steps,tips,facts,chapters,viewpoint,works(rank,title,medium,creator,year,note,ext_id,poster,created_at)")
     .eq("user_id", first.user_id).eq("status", "hazir").order("created_at").order("id").range(a, b));
   // Yapım geçmeyen kayıtlardan yalnızca özeti olan video ve podcastler gider; tarif gibi kayıtlar Kaydet'te kalır
   const data = items.filter((x) => x.works.length || (x.summary?.trim() && TALK.test(x.source_url || "")));
@@ -63,18 +65,34 @@ function linkKey(raw: unknown): string | null {
   if (yt) return `yt:${yt[1]}`;
   const ig = s.match(/instagram\.com\/(?:[^/]+\/)?(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)/);
   if (ig) return `ig:${ig[1]}`;
-  try { const u = new URL(s); const ep = u.searchParams.get("i"); return `${u.hostname.replace(/^www\./, "")}${u.pathname.replace(/\/$/, "")}${ep ? `?i=${ep}` : ""}`; } catch { return null; }
+  const pod = s.match(/podcasts\.apple\.com\/.*[?&]i=(\d+)/);
+  if (pod) return `apple:${pod[1]}`;
+  try { const u = new URL(s); return `${u.hostname.replace(/^www\./, "")}${u.pathname.replace(/\/$/, "")}`; } catch { return null; }
 }
 
 interface InItem { type?: string; title?: string; local?: string; creator?: string; year?: number; why?: string; tmdbId?: number; poster?: string }
-interface InPost { id?: string; url?: string; title?: string; summary?: string; thumb?: string; source?: string; createdAt?: string; again?: boolean; items?: InItem[] }
+interface InPost { id?: string; url?: string; title?: string; summary?: string; thumb?: string; source?: string; createdAt?: string; again?: boolean; items?: InItem[]; channel?: string; topic?: string; minutes?: number; detail?: InDetail }
+interface InDetail { points?: unknown; tips?: unknown; facts?: unknown; chapters?: unknown; view?: { stance?: unknown; contested?: unknown } }
 const cut = (v: unknown, n: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
+const texts = (v: unknown, max: number, n: number) => (Array.isArray(v) ? v : []).flatMap((x) => cut(x, max) ?? []).slice(0, n);
+const objects = (v: unknown, n: number) => (Array.isArray(v) ? v : []).filter((x) => x && typeof x === "object").slice(0, n) as Record<string, unknown>[];
+/** Özetin ayrıntıları, Kaydet'in kendi alan adlarıyla */
+function rich(p: InPost) {
+  const d = p.detail || {}, stance = cut(d.view?.stance, 1200), contested = texts(d.view?.contested, 500, 10), min = Number(p.minutes);
+  return {
+    steps: texts(d.points, 500, 20), tips: texts(d.tips, 500, 15),
+    facts: objects(d.facts, 25).flatMap((f) => { const label = cut(f.label, 100), value = cut(f.value, 400); return label && value ? [{ label, value }] : []; }),
+    chapters: objects(d.chapters, 30).flatMap((c) => { const title = cut(c.title, 160); return title ? [{ title, time: cut(c.time, 10) ?? undefined, summary: cut(c.summary, 800) ?? undefined }] : []; }),
+    viewpoint: stance || contested.length ? { stance: stance ?? undefined, contested } : null,
+    author: cut(p.channel, 200), subcategory: cut(p.topic, 40), duration: min > 0 && min < 1500 ? `${Math.round(min)} dakika` : null,
+  };
+}
 const MEDIUM: Record<string, string> = { film: "film", series: "dizi", book: "kitap" };
 const plain = (s: string) => s.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]/gu, "");
 
 async function cover(db: ReturnType<typeof admin>, userId: string, id: string, thumb: unknown): Promise<string | null> {
   const t = String(thumb || "");
-  if (/^https:\/\/i\.ytimg\.com\//.test(t)) return t.slice(0, 200);
+  if (/^https:\/\/(i\.ytimg\.com|[\w-]+\.mzstatic\.com)\//.test(t)) return t.slice(0, 400);
   const m = t.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]{100,400000})$/);
   if (!m) return null;
   const path = `${userId}/${id}.jpg`;
@@ -106,17 +124,28 @@ async function add(posts: InPost[]) {
     });
     if (!same) {
       const books = works.filter((w) => w.medium === "kitap").length;
-      const kind = !works.length ? "egitim" : books > works.length / 2 ? "kitap" : "film";
+      // Ayrıntılı özetler, içinde kitap geçse de Kaydet'in YouTube & Podcast koleksiyonuna girer
+      const talk = TALK.test(p.url!) && !!(p.detail && Object.keys(p.detail).length);
+      const kind = talk || !works.length ? "egitim" : books > works.length / 2 ? "kitap" : "film";
       const type = kind === "egitim" ? "youtube" : kind;
       const at = new Date(String(p.createdAt));
       const { data: ins, error } = await db.from("items").upsert({
-        id, user_id, source_url: p.url!.slice(0, 1000), kind, title: cut(p.title, 160) || "Cultura'dan eklendi", summary: cut(p.summary, 3000) || "",
+        id, user_id, source_url: p.url!.slice(0, 1000), kind, title: cut(p.title, 160) || "Cultura'dan eklendi", summary: cut(p.summary, 3000) || "", ...rich(p),
         thumbnail: await cover(db, user_id, id, p.thumb), category_id: cats?.find((c) => c.type === type)?.id ?? null, status: "hazir",
         created_at: isNaN(+at) ? new Date().toISOString() : at.toISOString(),
       }, { onConflict: "id", ignoreDuplicates: true }).select("id");
       if (error) throw new Error(error.message);
       if (!ins?.length) continue; // aynı anda başka cihaz ekledi
       keys.set(key, id);
+    } else if (p.detail) {
+      // Cultura'dan gelmiş kayıt ayrıntısız duruyorsa yeniden incelemenin sonucuyla tamamlanır
+      const { error } = await db.from("items").update(rich(p)).eq("id", id).eq("user_id", user_id).eq("chapters", "[]").eq("steps", "[]");
+      if (error) throw new Error(error.message);
+    }
+    const ep = key.match(/^(?:yt|apple):(.+)$/)?.[1];
+    if (ep) {
+      const { error } = await db.from("channel_videos").update({ status: "ozetlendi", item_id: id }).eq("user_id", user_id).eq("video_id", ep).in("status", ["yeni", "eski"]);
+      if (error) console.warn("takip", error.message);
     }
     if (!works.length) continue;
     // Yeniden incelenen gönderide yalnızca eksik olanlar eklenir
@@ -148,12 +177,18 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST gerekli" }, 405);
   try {
     if (!(await authorized(req))) return json({ error: "Yetkisiz." }, 401);
-    const { url, action, posts } = await req.json().catch(() => ({}));
+    const body = await req.json().catch(() => ({}));
+    const { url, action, posts } = body;
     if (action === "kayitlar") return json({ posts: await saved() });
     if (action === "ekle") {
       if (!Array.isArray(posts) || posts.length > 20) return json({ error: "Geçersiz kayıt." }, 400);
       await add(posts);
       return json({ ok: true });
+    }
+    if (["takip", "takipEkle", "takipCik", "takipGizle", "takipAra"].includes(action)) {
+      const db = admin(), me = await owner(db);
+      if (!me) throw new Error("kullanıcı yok");
+      try { return json(await takip(db, me.user_id, body)); } catch (e) { if (e instanceof UserError) return json({ error: e.message }, 422); throw e; }
     }
     const m = String(url || "").match(/^https:\/\/www\.instagram\.com\/(p|reel|tv)\/([A-Za-z0-9_-]{5,40})\/$/);
     if (!m) return json({ error: "Geçersiz Instagram bağlantısı." }, 400);

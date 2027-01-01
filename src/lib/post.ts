@@ -1,6 +1,8 @@
-import { instagramUrl, youtubeUrl } from '../../api/_lib/links';
+import { instagramUrl, podcastUrl, youtubeUrl } from '../../api/_lib/links';
 import { suggestionKey, type Suggestion, type SuggestType } from './trends';
 import { readPost } from './server';
+import type { TalkDetail } from '../db/types';
+import { toDetail } from './talks';
 import { normalize } from './text';
 
 /* Sosyal medya gönderisinden (metin, bağlantı ya da ekran görüntüsü) film, dizi ve kitap adlarını çıkarır. */
@@ -44,7 +46,7 @@ function toItems(arr: unknown): Suggestion[] {
   }).slice(0, 60);
 }
 
-export interface PostResult { title?: string; summary?: string; items: Suggestion[] }
+export interface PostResult { title?: string; summary?: string; detail?: TalkDetail; topic?: string; items: Suggestion[] }
 
 /** AI cevabındaki JSON'u güvenli biçimde okur. Okunamazsa null; boş liste "öneri yok" demektir. */
 export function parsePost(raw: string): PostResult | null {
@@ -54,7 +56,7 @@ export function parsePost(raw: string): PostResult | null {
       const j = JSON.parse(m[0]) as unknown;
       if (Array.isArray(j)) return { items: toItems(j) };
       const o = j as Record<string, unknown>;
-      if ('items' in o || 'summary' in o) return { title: str(o.title, 120), summary: str(o.summary, 3000), items: toItems(o.items) };
+      if ('items' in o || 'summary' in o) return { title: str(o.title, 120), summary: str(o.summary, 3000), items: toItems(o.items), detail: toDetail(o), topic: str(o.topic, 60) };
     } catch { /* öteki biçimi dene */ }
   }
   return null;
@@ -98,5 +100,6 @@ export const youtubeOf = (text: string) => youtubeUrl(urlOf(text) ?? '');
 export function isInstagram(text: string) {
   try { return /(^|\.)(instagram\.com|instagr\.am)$/.test(new URL(urlOf(text) ?? '').hostname); } catch { return false; }
 }
+export const isPodcast = (text: string) => !!podcastUrl(urlOf(text) ?? '');
 /** Aynı gönderinin farklı yazılmış bağlantılarını tek biçime getirir. */
-export const cleanUrl = (text: string) => { const u = urlOf(text); return u && (youtubeUrl(u) ?? instagramUrl(u) ?? u); };
+export const cleanUrl = (text: string) => { const u = urlOf(text); return u && (youtubeUrl(u) ?? instagramUrl(u) ?? podcastUrl(u) ?? u); };

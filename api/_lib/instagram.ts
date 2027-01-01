@@ -19,6 +19,19 @@ export const readSaved = async (token: string) => (await kaydet<{ posts: unknown
 /** Burada incelenmiş gönderileri Kaydet'e hazır kayıt olarak ekler. */
 export const addSaved = (token: string, posts: unknown[]) => kaydet<{ ok: boolean }>(token, { action: 'ekle', posts });
 
+/** Kullanıcıya gösterilebilecek takip hatası (ör. kanal bulunamadı) */
+export class FollowError extends Error {}
+export async function follows(token: string, body: object): Promise<unknown> {
+  const r = await fetch(BRIDGE(), {
+    method: 'POST', signal: AbortSignal.timeout(55000),
+    headers: { 'Content-Type': 'application/json', 'x-cultura-token': token }, body: JSON.stringify(body),
+  });
+  const j = (await r.json().catch(() => null)) as { error?: string } | null;
+  if (r.status === 422 && j?.error) throw new FollowError(j.error);
+  if (!r.ok || !j) throw new Error(`kaydet ${r.status}`);
+  return j;
+}
+
 /** Gönderinin açıklamasını ve görsel adreslerini Kaydet'in sunucusundan ister. */
 export async function readInstagram(url: string, token: string): Promise<IgPost> {
   const r = await fetch(BRIDGE(), {
