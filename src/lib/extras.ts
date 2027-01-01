@@ -68,7 +68,7 @@ export async function getExtras(c: Content): Promise<Extras> {
 export async function getSeasonInfo(c: Content, season: number): Promise<EpisodeInfo[]> {
   const id = c.externalIds?.tmdb?.match(/^tv\/(\d+)$/)?.[1];
   if (!id) return [];
-  const key = `season2:${id}:${season}`;
+  const key = `season:${id}:${season}`;
   const hit = (await db.local.get(key))?.value as { at: number; eps: EpisodeInfo[] } | undefined;
   if (hit && Date.now() - hit.at < 2 * 864e5) return hit.eps;
   try {
@@ -82,7 +82,7 @@ export async function getSeasonInfo(c: Content, season: number): Promise<Episode
 export async function getCast(c: Content): Promise<CastMember[]> {
   const m = c.externalIds?.tmdb?.match(/^(tv|movie)\/(\d+)$/);
   if (!m) return [];
-  const key = `cast:${m[0]}`;
+  const key = `cast2:${m[0]}`;
   const hit = (await db.local.get(key))?.value as { at: number; cast: CastMember[] } | undefined;
   if (hit && Date.now() - hit.at < FRESH) return hit.cast;
   try {

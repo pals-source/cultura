@@ -6,8 +6,8 @@ export type AskKind = 'summary' | 'explain' | 'characters' | 'ending' | 'ideas' 
 
 export const ASK_KINDS: Record<AskKind, { label: string; types?: Content['type'][]; text: (c: Content) => string }> = {
   explain: { label: 'Anlamadığım bir yer var', text: () => '' },
-  summary: { label: 'Özetle', text: (c) => c.status === 'completed' ? 'Baştan sona kısa bir özetini çıkarır mısın?' : c.status === 'planned' ? 'Spoiler vermeden konusunu ve neden ilgi çekici olduğunu kısaca anlatır mısın?' : c.type === 'series' ? 'Kaldığım yere kadar olanları kısaca özetler misin? Son izlediğim bölümü ayrıca hatırlat.' : 'Kaldığım yere kadar olanları kısaca özetler misin?' },
-  characters: { label: 'Kim kimdi?', types: ['book', 'film', 'series'], text: () => 'Ana karakterleri ve aralarındaki ilişkileri kısaca anlatır mısın?' },
+  summary: { label: 'Özetle', text: (c) => c.status === 'completed' ? 'Baştan sona özetler misin? Ayrıntılı anlat: önce hikâyenin genel gidişini, sonra önemli gelişmeleri sırayla ve nasıl bittiğini yaz.' : c.status === 'planned' ? 'Spoiler vermeden konusunu ve neden ilgi çekici olduğunu kısaca anlatır mısın?' : c.type === 'series' ? 'Kaldığım yere kadar olanları özetler misin? Ayrıntılı anlat: önce hikâyenin genel gidişini, sonra önemli gelişmeleri sırayla ve kimin şu an ne durumda olduğunu yaz. Son izlediğim bölümü ayrıca hatırlat.' : 'Kaldığım yere kadar olanları özetler misin? Ayrıntılı anlat: önce hikâyenin genel gidişini, sonra önemli gelişmeleri sırayla ve kimin şu an ne durumda olduğunu yaz.' },
+  characters: { label: 'Kim kimdi?', types: ['book', 'film', 'series'], text: () => 'Ana karakterleri ve aralarındaki ilişkileri anlatır mısın? Her kişi için ayrı bir paragraf yaz: kim olduğu, kimlerle nasıl bir bağı olduğu ve başından geçen önemli olaylar.' },
   ending: { label: 'Finali açıkla', types: ['film', 'series', 'book', 'documentary'], text: () => 'Finali ve olası yorumlarını açıklar mısın? Farklı yorumları ayrı ayrı belirt.' },
   ideas: { label: 'Ana fikirler', types: ['book', 'article', 'podcast', 'documentary'], text: () => 'Ana fikirlerini ve önemli kavramlarını madde madde çıkarır mısın?' },
   recommend: { label: 'Bunun gibi başka ne var?', text: (c) => `Bunu sevdiysem başka ne ${c.type === 'book' ? 'okuyabilirim' : 'izleyebilirim'}? Kısa gerekçeleriyle 5 öneri ver.` },
@@ -53,7 +53,7 @@ export function buildPrompt(c: Content, question: string, boundary: string | und
     '',
     `Sorum: ${question.trim()}`,
     '',
-    'Kurallar: Türkçe cevap ver. Emin olmadığın ya da bilmediğin olay örgüsü ayrıntılarını uydurma, "emin değilim" de. Mümkünse kaynak belirt. Kısa ve net ol.',
+    'Kurallar: Türkçe cevap ver. Emin olmadığın ya da bilmediğin olay örgüsü ayrıntılarını uydurma, "emin değilim" de. Net ve anlaşılır yaz.',
   ].join('\n').replace(/\n{3,}/g, '\n\n');
 }
 
