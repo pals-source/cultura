@@ -218,11 +218,9 @@ export function firstUnwatchedAired(st: { eps: { id: string; season: number; num
 
 /* ---------- Keşif ve içerik sayfası ---------- */
 
-export interface EpisodeInfo { number: number; name?: string; overview?: string; date?: string; still?: string }
+export interface EpisodeInfo { number: number; name?: string; overview?: string; date?: string }
 
 const BACKDROP = 'https://image.tmdb.org/t/p/w1280';
-const STILL = 'https://image.tmdb.org/t/p/w780';
-const FACE = 'https://image.tmdb.org/t/p/w185';
 
 export async function getMediaExtras(kind: 'movie' | 'tv', id: number): Promise<{ overview?: string; backdrop?: string; similar: MediaHit[] }> {
   const d = await tmdb<{ overview?: string; backdrop_path?: string | null; recommendations?: SearchRes }>(`${kind}/${id}`, { append_to_response: 'recommendations' });
@@ -235,24 +233,9 @@ export async function getMediaExtras(kind: 'movie' | 'tv', id: number): Promise<
   };
 }
 
-export async function getSeason(id: number, season: number): Promise<EpisodeInfo[]> {
-  const s = await tmdb<{ episodes?: { episode_number: number; name?: string; overview?: string; air_date?: string; still_path?: string | null }[] }>(`tv/${id}/season/${season}`);
-  return (s.episodes ?? []).map((e) => ({ number: e.episode_number, name: e.name || undefined, overview: e.overview || undefined, date: e.air_date || undefined, still: e.still_path ? STILL + e.still_path : undefined }));
-}
-
-export interface CastMember { name: string; characters: string[]; photo?: string; voice?: boolean }
-interface CastRes { cast?: { name: string; order?: number; profile_path?: string | null; character?: string; roles?: { character?: string }[] }[] }
-
-export function mapCast(j: CastRes): CastMember[] {
-  return [...(j.cast ?? [])].sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).slice(0, 80).map((c) => {
-    const roles = (c.roles?.map((r) => r.character) ?? [c.character]).filter((r): r is string => !!r);
-    return { name: c.name, characters: roles.map((r) => r.replace(/\s*\(.*?\)/g, '')), photo: c.profile_path ? FACE + c.profile_path : undefined, voice: (roles.length > 0 && roles.every((r) => /\((voice|ses)/i.test(r))) || undefined };
-  });
-}
-
-/** Oyuncular ve canlandırdıkları kişiler. Dizide bütün sezonlar sayılır. */
-export async function getCredits(kind: 'movie' | 'tv', id: number): Promise<CastMember[]> {
-  return mapCast(await tmdb<CastRes>(`${kind}/${id}/${kind === 'tv' ? 'aggregate_credits' : 'credits'}`));
+export async function getSeason(id: number, season: number, language = 'tr-TR'): Promise<EpisodeInfo[]> {
+  const s = await tmdb<{ episodes?: { episode_number: number; name?: string; overview?: string; air_date?: string }[] }>(`tv/${id}/season/${season}`, { language });
+  return (s.episodes ?? []).map((e) => ({ number: e.episode_number, name: e.name || undefined, overview: e.overview || undefined, date: e.air_date || undefined }));
 }
 
 /** TMDB kullanıcılarının bu hafta en çok ilgi gösterdikleri. */
@@ -265,4 +248,31 @@ export async function getWeekly(): Promise<MediaHit[]> {
     await db.local.put({ key, value: { at: Date.now(), items } });
     return items;
   } catch { return hit?.items ?? []; }
+}
+
+export interface CastMember { name: string; character: string; photo: string }
+interface CastRes { cast?: { name: string; order?: number; profile_path?: string | null; character?: string; roles?: { character?: string }[] }[] }
+
+/** Fotoğrafı olan oyuncular. Seslendirenler alınmaz: çizim karakterin yerine başka bir yüz görünmesin. */
+export function mapCast(j: CastRes): CastMember[] {
+  return [...(j.cast ?? [])].sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).flatMap((c) => {
+    const role = c.roles?.find((r) => r.character)?.character ?? c.character;
+    return role && c.profile_path && !/\((voice|ses)/i.test(role) ? [{ name: c.name, character: role.replace(/\s*\(.*?\)/g, '').split(' / ')[0], photo: `https://image.tmdb.org/t/p/w185${c.profile_path}` }] : [];
+  }).slice(0, 80);
+}
+
+export async function getCredits(kind: 'movie' | 'tv', id: number): Promise<CastMember[]> {
+  return mapCast(await tmdb<CastRes>(`${kind}/${id}/${kind === 'tv' ? 'aggregate_credits' : 'credits'}`));
+}
+
+/** Cevapta adı geçen karakterler, geçiş sırasıyla. Adı başkasıyla aynı olanda tam ad aranır. */
+export function castIn(answer: string, cast: CastMember[]): CastMember[] {
+  const words = (s: string) => s.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const text = ` ${words(answer).join(' ')} `;
+  const first = (m: CastMember) => words(m.character)[0] ?? '';
+  return cast.map((m) => {
+    const f = first(m);
+    const unique = f.length > 2 && cast.filter((x) => first(x) === f).length === 1;
+    return { m, at: text.indexOf(` ${unique ? f : words(m.character).join(' ')} `) };
+  }).filter((x) => x.at >= 0 && first(x.m)).sort((a, b) => a.at - b.at).slice(0, 10).map((x) => x.m);
 }

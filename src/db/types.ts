@@ -131,18 +131,11 @@ export interface Setting {
 }
 
 /** Bir içerik hakkında sorulan soru ve kaydedilen cevap (AI ya da başka kaynak). */
-export interface VisualPerson { name: string; role: string; actor?: string; group?: string }
-export interface VisualLink { a: string; b: string; label: string; bond: string }
-export interface VisualStep { title: string; text: string; who: string[]; season?: number; episode?: number }
-export interface Visual { people: VisualPerson[]; links?: VisualLink[]; steps?: VisualStep[] }
-
 export interface Answer {
   id: string;
   contentId: string;
   question: string;
   answer: string;
-  /** Görselli cevap; answer bunun düz metin hâlidir */
-  visual?: Visual;
   /** Soru sorulduğunda geçerli spoiler sınırı, ör. "S01B05" ya da "%40" */
   spoilerBoundary?: string;
   source?: string; // ChatGPT, Claude, Diğer

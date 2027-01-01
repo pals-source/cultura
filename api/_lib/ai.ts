@@ -9,8 +9,9 @@ export async function aiKey(): Promise<string> {
   return env('GEMINI_API_KEY') || unseal((await readState()).geminiKey);
 }
 
-/** Biri kaldırılmış ya da kotası dolmuşsa sıradakini dener. */
-export const MODELS = () => [...new Set([env('GEMINI_MODEL'), 'gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'].filter(Boolean))];
+/** Flash modellerinin ücretsiz günlük hakkı az (20), lite olanlarınki yüksek (500). 2.5 yeni anahtarlara kapalı olabilir.
+    Biri kaldırılmış ya da kotası dolmuşsa sıradakini dener. */
+export const MODELS = () => [...new Set([env('GEMINI_MODEL'), 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'].filter(Boolean))];
 
 interface GeminiRes {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; groundingMetadata?: { groundingChunks?: { web?: { uri?: string; title?: string } }[] } }[];
@@ -18,7 +19,7 @@ interface GeminiRes {
 }
 export interface AiAnswer { answer: string; model: string; sources: { title: string; url: string }[] }
 
-export async function gemini(key: string, o: { system: string; prompt: string; image?: AiImage; search?: boolean; json?: boolean; models?: string[] }): Promise<AiAnswer> {
+export async function gemini(key: string, o: { system: string; prompt: string; image?: AiImage; search?: boolean; models?: string[] }): Promise<AiAnswer> {
   let last = new AiError('AI cevap veremedi.');
   for (const model of o.models ?? MODELS()) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -28,7 +29,7 @@ export async function gemini(key: string, o: { system: string; prompt: string; i
         systemInstruction: { parts: [{ text: o.system }] },
         contents: [{ role: 'user', parts: [...(o.image ? [{ inlineData: { mimeType: o.image.mime, data: o.image.data } }] : []), { text: o.prompt }] }],
         // Düşünme payı da bu sınırdan yenir; düşük tutulursa cevap yarıda kesilir
-        generationConfig: { temperature: 0.4, maxOutputTokens: o.json ? 16384 : 8192, ...(o.json ? { responseMimeType: 'application/json' } : {}) },
+        generationConfig: { temperature: 0.4, maxOutputTokens: 16384 },
         ...(o.search ? { tools: [{ google_search: {} }] } : {}),
       }),
     });

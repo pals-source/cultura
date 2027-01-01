@@ -361,33 +361,6 @@ details summary { cursor: pointer; }
 @media (min-width: 1500px) { .hero-bg { -webkit-mask-image: linear-gradient(#000 35%, transparent), linear-gradient(90deg, #000 70%, transparent); mask-image: linear-gradient(#000 35%, transparent), linear-gradient(90deg, #000 70%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; } }
 .card > .seg:last-child { margin-bottom: 0; }
 
-/* ---------- Görselli cevap ---------- */
-.visual { animation: fade .3s; }
-.face { border-radius: 50%; object-fit: cover; object-position: 50% 20%; flex: none; display: grid; place-items: center; color: #fff; font-weight: 600; background-color: var(--surface-2); }
-.person { display: flex; gap: 13px; align-items: center; padding: 10px 14px; }
-.person + .person, .bond-row { border-top: .5px solid var(--border); }
-.person p { margin: 0; font-size: .9375rem; line-height: 1.34; } .person > div { min-width: 0; }
-.person .person-name { font-size: 1.0625rem; margin-bottom: 1px; } .person-name small { color: var(--muted); font-size: .8125rem; margin-left: 7px; }
-.people-group + .people-group { margin-top: 18px; } .people-group h3 { margin: 0 0 7px 4px; font-size: .9375rem; color: var(--muted); }
-.relmap { position: relative; width: 100%; max-width: 440px; margin: 0 auto; }
-.relmap-card { background: var(--surface); border-radius: var(--radius); }
-.relmap svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.bond { --c: var(--muted); color: color-mix(in srgb, var(--c) 78%, var(--text)); }
-.bond.aile { --c: #8a4fd0; } .bond.ask { --c: #d6336c; } .bond.dost { --c: #2f6fd0; } .bond.is { --c: #14804f; } .bond.karsit { --c: #cf5a00; }
-:root[data-theme='dark'] .bond { color: color-mix(in srgb, var(--c) 55%, #fff); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .bond { color: color-mix(in srgb, var(--c) 55%, #fff); } }
-line.bond { stroke: var(--faint); stroke-width: 1.5; opacity: .5; } line.bond.on { stroke: currentColor; stroke-width: 2.5; opacity: 1; }
-.node { position: absolute; transform: translate(-50%, calc(var(--r) * -1)); width: 31%; border: 0; background: none; padding: 0; color: var(--text); cursor: pointer; display: flex; flex-direction: column; align-items: center; transition: opacity .2s; }
-.node .face { box-shadow: 0 0 0 4px var(--surface); transition: transform .15s; } .node:active .face { transform: scale(.95); }
-.node.sel { z-index: 1; } .node.sel .face { box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--primary); }
-.node.far .face { filter: saturate(.3); } .node.far b { color: var(--muted); }
-.node-text { padding: 7px 4px 0; background: var(--surface); border-radius: 6px; display: grid; text-align: center; font-size: .875rem; line-height: 1.2; max-width: 100%; }
-.node.sel .node-text { margin-top: 7px; padding-top: 1px; }
-.node-text small { font-size: .75rem; font-weight: 600; }
-.bond-row { display: flex; justify-content: space-between; gap: 12px; padding: 11px 16px; font-size: .9375rem; } .bond-row .bond { font-weight: 600; text-align: right; }
-.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.step { background: var(--surface); border-radius: var(--radius); overflow: hidden; }
-.still { display: block; width: 100%; aspect-ratio: 2 / 1; object-fit: cover; background: var(--surface-2); }
-.step-text { padding: 12px 16px 14px; } .step-text h3 { margin: 1px 0 3px; } .step-text p { margin: 0; font-size: 1rem; line-height: 1.42; }
-.step-text .step-no { font-size: .8125rem; font-weight: 600; color: var(--muted); }
-.step-text .who { display: flex; align-items: center; margin-top: 10px; } .who .face { margin-right: -7px; box-shadow: 0 0 0 2px var(--surface); } .who small { margin-left: 15px; color: var(--muted); font-size: .8125rem; }
+.faces { list-style: none; display: flex; gap: 14px; overflow-x: auto; margin: 4px -16px 14px; padding: 2px 16px; scrollbar-width: none; }
+.faces li { width: 76px; flex: none; text-align: center; font-size: .8125rem; line-height: 1.25; } .faces b, .faces small { display: block; overflow-wrap: anywhere; } .faces small { color: var(--muted); font-size: .75rem; }
+.faces img { width: 68px; height: 68px; border-radius: 50%; object-fit: cover; object-position: 50% 20%; background: var(--surface-2); margin: 0 auto 6px; display: block; }
