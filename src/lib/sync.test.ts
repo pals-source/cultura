@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, flushTombstones, withoutTracking } from '../db/db';
-import { createContent, updateContent } from '../db/content';
+import { addSeason, createContent, deleteContent, updateContent, watchSeason } from '../db/content';
 import { merge, readLocal, writeLocal, type Payload } from './sync';
 import { exportBackup, restoreBackup } from './backup';
 
@@ -47,6 +47,20 @@ describe('senkron birleştirme', () => {
     expect(await db.contents.get(id)).toBeUndefined();
     expect((await db.contents.get(id2))?.title).toBe('Y2');
     expect(local.tombstones.length).toBe(1);
+  });
+
+  it('çok bölümlü dizi silinince senkronla geri gelmez', async () => {
+    const id = await createContent({ type: 'series', title: 'MobLand', status: 'in_progress', progress: 0 });
+    const other = await createContent({ type: 'series', title: 'MobLand', status: 'completed', progress: 100, rating: 8 });
+    await addSeason(id, 1, 20);
+    await watchSeason(id, 1);
+    const remote = await readLocal();
+    await tick();
+    await deleteContent(id);
+    await tick();
+    const m = merge(await readLocal(), remote);
+    expect(m.data.contents.map((c) => c.id)).toEqual([other]);
+    expect([m.data.episodes.length, m.data.watchEvents.length]).toEqual([0, 0]);
   });
 
   it('uzak veriyi uygulamak yeni iz/değişiklik üretmez', async () => {
