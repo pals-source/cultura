@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { db } from '../db/db';
+import { urlOf } from '../lib/post';
 import { createFromBook, createFromMedia } from '../db/quickAdd';
 import { CONTENT_TYPES, STATUSES, type ContentType } from '../db/types';
 import { cleanIsbn, searchBooks, type BookHit } from '../lib/books';
@@ -35,7 +36,7 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
     initialType && !['book', 'film', 'series'].includes(initialType) ? { type: initialType, title: '' } : null,
   );
   const [scan, setScan] = useState(false);
-  const [post, setPost] = useState(false);
+  const [post, setPost] = useState<string | null>(null);
   const local = useLiveQuery(() => db.contents.toArray(), []) ?? [];
 
   useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); input.current?.focus(); getTmdbKey().then((k) => setHasTmdb(!!k)); }, []);
@@ -102,7 +103,7 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
       <div className="sheet-head" style={{ paddingLeft: 16, touchAction: 'auto' }}>
         <label className="searchfield" style={{ flex: 1 }}>
           <Icon name="search" size={19} />
-          <input ref={input} type="search" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search"
+          <input ref={input} type="search" value={q} onChange={(e) => { const v = e.target.value; if (urlOf(v)) { setQ(''); setPost(v.trim()); } else setQ(v); }} enterKeyHint="search"
             placeholder="Kitap, film ya da dizi" aria-label="Eklemek için ara" autoFocus autoComplete="off" />
           {busy && <span className="spin" role="status" aria-label="Aranıyor" />}
         </label>
@@ -159,7 +160,7 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
         )}
         {!q.trim() && (
           <div className="group">
-            <PostRow onClick={() => setPost(true)} />
+            <PostRow onClick={() => setPost('')} />
             <Row icon="barcode" tone="gray" title="Barkod tara" sub="Kitabın arkasındaki ISBN" onClick={() => setScan(true)} />
             <Row icon="pencil" tone="blue" title="Belgesel ekle" onClick={() => setManual({ type: 'documentary', title: '' })} />
             <Row icon="text" tone="orange" title="Makale ekle" onClick={() => setManual({ type: 'article', title: '' })} />
@@ -168,7 +169,7 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
         )}
       </div>
 
-      {post && <FromPost onClose={() => setPost(false)} />}
+      {post !== null && <FromPost initial={post} onClose={() => setPost(null)} />}
       {scan && <Scanner onClose={() => setScan(false)} onResult={(isbn) => { setScan(false); setFilter('book'); setQ(isbn); }} />}
       {manual && (
         <ContentForm defaultType={manual.type} initialTitle={manual.title}

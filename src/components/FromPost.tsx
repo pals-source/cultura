@@ -30,9 +30,10 @@ export function PostRow({ onClick }: { onClick: () => void }) {
   return <Row icon="share" tone="purple" title="Gönderiden ekle" sub={sub} onClick={onClick} />;
 }
 
-export default function FromPost({ onClose }: { onClose: () => void }) {
-  const [text, setText] = useState('');
-  const [images, setImages] = useState<File[]>([]);
+export default function FromPost({ initial = '', onClose }: { initial?: string; onClose: () => void }) {
+  const [text, setText] = useState(initial);
+  const [shotsPicked, setImages] = useState<File[]>([]);
+  const images = shotsPicked;
   const [ai, setAi] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -43,7 +44,11 @@ export default function FromPost({ onClose }: { onClose: () => void }) {
   const file = useRef<HTMLInputElement>(null);
   const shots = useMemo(() => images.map((f) => URL.createObjectURL(f)), [images]);
   useEffect(() => () => shots.forEach((u) => URL.revokeObjectURL(u)), [shots]);
-  useEffect(() => { aiReady().then(setAi).catch(() => setAi(false)); void followScan(); }, []);
+  useEffect(() => { aiReady().then(setAi).catch(() => setAi(false));
+    // Yeni bağlantıyla gelindiyse eski sonuç önünü kapatmasın
+    if (initial) void getScan().then((s) => { if (s && s.status !== 'running') return clearScan(); });
+    void followScan();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const scan = useLiveQuery(getScan, []);
   const contents = useLiveQuery(() => db.contents.toArray(), []);
   const result = scan?.status === 'done' ? scan.result : undefined;
@@ -52,7 +57,7 @@ export default function FromPost({ onClose }: { onClose: () => void }) {
   const insta = isInstagram(text);
   const needShot = insta && !images.length && text.replace(urlOf(text)!, '').trim().length < 3;
 
-  async function find() {
+  async function find(images: File[] = shotsPicked) {
     setBusy(true); setErr(''); setPicked(null); setNames(null);
     try {
       if (ai && video && !images.length) {
@@ -69,9 +74,17 @@ export default function FromPost({ onClose }: { onClose: () => void }) {
       } else {
         const g = guessTitles(body);
         setNames(g);
-        if (!g.length) setErr(video ? 'Videonun içine bakabilmem için yapay zekânın açık olması gerekiyor.' : 'Metinde başlığa benzeyen bir şey bulamadım. Başlığı tırnak içine alıp yeniden dene.');
+        if (!g.length) setErr(insta ? 'Instagram bağlantıdan okunamıyor. Ekran görüntüsünden okuyabilmem için yapay zekânın açık olması gerekiyor.' : video ? 'Videonun içine bakabilmem için yapay zekânın açık olması gerekiyor.' : 'Metinde başlığa benzeyen bir şey bulamadım. Başlığı tırnak içine alıp yeniden dene.');
       }
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+
+  function pick(files: File[]) {
+    const next = [...images, ...files.filter((f) => f.type.startsWith('image/'))].slice(0, MAX_SHOTS);
+    if (next.length === images.length) return;
+    setImages(next);
+    // Bağlantı zaten yapıştırılmışsa görüntüler son adımdır; ayrıca düğmeye bastırma
+    if (needShot && ai) void find(next);
   }
 
   async function lookup(n: string) {
@@ -104,16 +117,21 @@ export default function FromPost({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <p className="muted" style={{ margin: 0 }}>YouTube bağlantısını yapıştır, videoyu senin için izleyeyim. Instagram ve diğerlerinde ekran görüntüsü ekle ya da metni yapıştır.</p>
-            <textarea value={text} onChange={(e) => setText(e.target.value)} aria-label="Gönderi metni ya da bağlantısı" placeholder={'https://youtu.be/…\nya da\n1. Past Lives\n2. “Kürk Mantolu Madonna”'} />
+            <textarea value={text} onPaste={(e) => { const f = [...e.clipboardData.files]; if (f.length && ai) { e.preventDefault(); pick(f); } }} onChange={(e) => setText(e.target.value)} aria-label="Gönderi metni ya da bağlantısı" placeholder={'https://youtu.be/…\nya da\n1. Past Lives\n2. “Kürk Mantolu Madonna”'} />
             {shots.length > 0 && <div className="shots">{shots.map((u, i) => (
               <div className="shot" key={u}><img src={u} alt={`${i + 1}. ekran görüntüsü`} /><button type="button" className="close-btn" aria-label={`${i + 1}. görüntüyü kaldır`} onClick={() => setImages((l) => l.filter((_, n) => n !== i))}><Icon name="close" size={14} /></button></div>
             ))}</div>}
-            <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; setImages((l) => [...l, ...f].slice(0, MAX_SHOTS)); e.target.value = ''; }} />
-            {insta && ai && <p className="small muted" style={{ margin: 0 }}>Instagram videolarını bağlantıdan açmaya izin vermiyor. Açıklamayı “devamı”na dokunup açarak ya da önerilerin göründüğü anlarda ekran görüntüsü al, en çok {MAX_SHOTS} tanesini buraya ekle.</p>}
-            <div className="row">
-              <button className={`btn${needShot && ai ? '' : ' primary'}`} style={{ flex: 1 }} disabled={busy || ai === null || needShot || (!text.trim() && !images.length)} onClick={find}>{busy ? 'Bakıyorum…' : video && ai && !images.length ? 'Videoyu incele' : 'Önerileri bul'}</button>
-              {ai && <button className={`btn${needShot ? ' primary' : ''}`} disabled={busy || images.length >= MAX_SHOTS} onClick={() => file.current?.click()}><Icon name="photo" size={20} />Görüntü</button>}
-            </div>
+            <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { pick([...(e.target.files ?? [])]); e.target.value = ''; }} />
+            {needShot && ai ? (
+              <div className="card" role="status">
+                <h3>Instagram bağlantısı tanındı</h3>
+                <p className="muted small" style={{ margin: '4px 0 12px' }}>Instagram içeriğini bağlantıdan okumaya izin vermiyor. Gönderideki sayfaların ya da açıklamanın ekran görüntüsünü al, hepsini birden seç (en çok {MAX_SHOTS}). Seçince öneriler kendiliğinden çıkar.</p>
+                <button className="btn primary block" disabled={busy} onClick={() => file.current?.click()}><Icon name="photo" size={20} />Ekran görüntülerini seç</button>
+              </div>
+            ) : <div className="row">
+              <button className="btn primary" style={{ flex: 1 }} disabled={busy || ai === null || (!text.trim() && !images.length)} onClick={() => find()}>{busy ? 'Bakıyorum…' : video && ai && !images.length ? 'Videoyu incele' : 'Önerileri bul'}</button>
+              {ai && <button className="btn" disabled={busy || images.length >= MAX_SHOTS} onClick={() => file.current?.click()}><Icon name="photo" size={20} />Görüntü</button>}
+            </div>}
             {ai === false && <p className="small muted" style={{ margin: 0 }}>Videoları izlemek, ekran görüntüsünden okumak ve düz metindeki adları tanımak için <Link to="/ayarlar" onClick={onClose}>yapay zekâyı aç</Link>. Şimdilik listelenmiş ya da tırnak içindeki adları bulurum.</p>}
           </>
         )}
