@@ -286,6 +286,15 @@ dl.meta dd { margin: 0; text-align: right; }
 .thinking { display: flex; align-items: center; gap: 12px; color: var(--muted); padding: 18px 4px; }
 .prompt { white-space: pre-wrap; font-size: .8125rem; background: var(--fill); padding: 12px; border-radius: 12px; }
 details summary { cursor: pointer; }
+.hit.split { cursor: default; gap: 8px; padding: 0; }
+.hit.split:active { opacity: 1; }
+.hit-open { flex: 1; min-width: 0; display: flex; gap: 14px; align-items: center; text-align: left; color: inherit; background: none; border: 0; padding: 9px 0; cursor: pointer; }
+.hit-open:active { opacity: .6; }
+.hit-open > .poster { width: 50px; height: 75px; aspect-ratio: auto; border-radius: 8px; flex: none; }
+.hit.split .add-plus { position: relative; border: 0; padding: 0; cursor: pointer; }
+.hit.split .add-plus::after { content: ''; position: absolute; inset: -8px; }
+.hit.split .add-plus:disabled { background: none; cursor: default; }
+.shots { display: flex; flex-wrap: wrap; gap: 14px; }
 .shot { position: relative; width: 92px; }
 .shot img { width: 92px; height: 120px; object-fit: cover; border-radius: 12px; display: block; }
 .shot button { position: absolute; top: -8px; right: -8px; background: var(--text); color: var(--bg); }

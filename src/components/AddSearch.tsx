@@ -8,7 +8,7 @@ import { cleanIsbn, searchBooks, type BookHit } from '../lib/books';
 import { matches } from '../lib/text';
 import { getMediaDetails, getTmdbKey, searchMedia, type MediaHit } from '../lib/tmdb';
 import ContentForm from './ContentForm';
-import FromPost from './FromPost';
+import FromPost, { PostRow } from './FromPost';
 import Icon from './Icon';
 import Scanner from './Scanner';
 import Title from './Title';
@@ -159,7 +159,7 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
         )}
         {!q.trim() && (
           <div className="group">
-            <Row icon="share" tone="purple" title="Gönderiden ekle" sub="Sosyal medyada gördüğün bir öneri" onClick={() => setPost(true)} />
+            <PostRow onClick={() => setPost(true)} />
             <Row icon="barcode" tone="gray" title="Barkod tara" sub="Kitabın arkasındaki ISBN" onClick={() => setScan(true)} />
             <Row icon="pencil" tone="blue" title="Belgesel ekle" onClick={() => setManual({ type: 'documentary', title: '' })} />
             <Row icon="text" tone="orange" title="Makale ekle" onClick={() => setManual({ type: 'article', title: '' })} />

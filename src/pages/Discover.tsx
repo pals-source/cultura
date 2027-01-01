@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import DiscoverCard from '../components/DiscoverCard';
-import FromPost from '../components/FromPost';
+import FromPost, { PostRow } from '../components/FromPost';
 import { findOwned, fromHit, SuggestionSheet, useResolved } from '../components/Suggest';
 import { IconButton, PageHeader, Poster, Row, Section, Segmented, Tile } from '../components/ui';
 import { db } from '../db/db';
@@ -51,7 +51,7 @@ export default function Discover() {
       <PageHeader title="Keşfet" actions={ai && <IconButton icon="refresh" label="Sosyal medya listesini yenile" onClick={refresh} />} />
       <Segmented label="Tür" value={filter} onChange={setFilter} options={{ all: 'Tümü', film: 'Film', series: 'Dizi', book: 'Kitap' }} />
       <div className="group">
-        <Row icon="share" tone="purple" title="Gönderiden ekle" sub="Sosyal medyada gördüğün öneriyi yapıştır, gerisini Cultura bulsun" onClick={() => setPost(true)} />
+        <PostRow onClick={() => setPost(true)} />
       </div>
       {msg && <p className="group-note" role="status">{msg}</p>}
 

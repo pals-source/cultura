@@ -19,7 +19,7 @@ interface GeminiRes {
 }
 export interface AiAnswer { answer: string; model: string; sources: { title: string; url: string }[] }
 
-export async function gemini(key: string, o: { system: string; prompt: string; image?: AiImage; search?: boolean; models?: string[] }): Promise<AiAnswer> {
+export async function gemini(key: string, o: { system: string; prompt: string; images?: AiImage[]; search?: boolean; models?: string[] }): Promise<AiAnswer> {
   let last = new AiError('AI cevap veremedi.');
   for (const model of o.models ?? MODELS()) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -27,7 +27,7 @@ export async function gemini(key: string, o: { system: string; prompt: string; i
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: o.system }] },
-        contents: [{ role: 'user', parts: [...(o.image ? [{ inlineData: { mimeType: o.image.mime, data: o.image.data } }] : []), { text: o.prompt }] }],
+        contents: [{ role: 'user', parts: [...(o.images ?? []).map((i) => ({ inlineData: { mimeType: i.mime, data: i.data } })), { text: o.prompt }] }],
         // Düşünme payı da bu sınırdan yenir; düşük tutulursa cevap yarıda kesilir
         generationConfig: { temperature: 0.4, maxOutputTokens: 16384 },
         ...(o.search ? { tools: [{ google_search: {} }] } : {}),
@@ -115,6 +115,58 @@ export async function geminiStream(key: string, o: StreamOptions, onText: (t: st
     } finally { clearTimeout(timer); stop.abort(); }
     console.warn('ai', model, last.message);
     if (answer) onReset();
+  }
+  throw last;
+}
+
+/** Uzun videoyu parça parça inceleyebilen modeller. */
+const AGENTIC = /gemini-(3\.8-flash|3\.6-flash|3\.5-flash-lite)/;
+
+/** Herkese açık YouTube videosunu izletir. Ücretsiz katmanda günde 8 saat video sınırı var.
+    Saniyede yaklaşık 70 birim harcar; video dakikalık sınıra sığmazsa parça parça inceleme denenir. */
+export async function geminiVideo(key: string, o: { system: string; prompt: string; url: string; models?: string[]; stepMs?: number; totalMs?: number }): Promise<{ answer: string; model: string }> {
+  const { stepMs = 130000, totalMs = 270000 } = o;
+  const end = Date.now() + totalMs;
+  let last = new AiError('Video incelenemedi.');
+  const queue = (o.models ?? MODELS()).map((model) => ({ model, parts: false }));
+  for (let step = queue.shift(); step; step = queue.shift()) {
+    const { model, parts } = step;
+    const left = end - Date.now();
+    if (left < 5000) break;
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST', signal: AbortSignal.timeout(Math.min(stepMs, left)),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: o.system }] },
+        contents: [{ role: 'user', parts: [{ fileData: { fileUri: o.url }, ...(parts ? { mediaProcessing: 'AGENTIC' } : { videoMetadata: { fps: 0.5 } }) }, { text: o.prompt }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 16384, mediaResolution: 'MEDIA_RESOLUTION_LOW', responseMimeType: 'application/json' },
+      }),
+    }).catch(() => null);
+    const body = await r?.text().catch(() => null);
+    if (!r || body == null) { last = new AiError('Videonun incelenmesi çok uzun sürdü. Biraz sonra yeniden dene.', 504); console.warn('video', model, 'süre'); continue; }
+    let j: GeminiRes = {};
+    try { j = JSON.parse(body) as GeminiRes; } catch { /* aşağıda hata sayılır */ }
+    if (r.ok) {
+      const answer = (j.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('').trim();
+      if (answer) return { answer, model };
+      last = new AiError('AI bu video için cevap vermedi.');
+      continue;
+    }
+    const msg = j.error?.message ?? String(r.status);
+    console.warn('video', model, r.status, msg.slice(0, 200));
+    if (r.status === 401 || /api key/i.test(msg)) throw new AiError('Gemini anahtarı geçersiz. Ayarlar → Yapay zekâ bölümünden yeniden gir.', 400);
+    const tooLong = (r.status === 429 && /input_token|token_count/i.test(body)) || (r.status === 400 && /token/i.test(msg));
+    if (tooLong) {
+      last = new AiError('Bu video ücretsiz sınır için çok uzun. Daha kısa bir video dene ya da açıklamasındaki listeyi yapıştır.', 413);
+      if (!parts && AGENTIC.test(model)) queue.unshift({ model, parts: true });
+      continue;
+    }
+    if (r.status === 429) { last = new AiError('Ücretsiz AI kotası doldu. Biraz sonra ya da yarın yeniden dene.', 429); continue; }
+    if (r.status === 400 && parts) continue; // parça parça incelemeyi tanımıyor
+    last = r.status === 400 || r.status === 403
+      ? new AiError('Video açılamadı. Gizli, liste dışı ya da yaş sınırlı olabilir; açıklamasını yapıştırmayı dene.', 422)
+      : new AiError(`AI hatası: ${msg}`);
+    if (![404, 500, 503].includes(r.status)) break;
   }
   throw last;
 }

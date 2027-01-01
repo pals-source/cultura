@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { groupItems } from '../../api/trends';
 import { oembedFor } from '../../api/post';
 import { pickBook } from './extras';
-import { guessTitles, parseSuggestions } from './post';
+import { guessTitles, isInstagram, parsePost, youtubeOf } from './post';
 import { bestMatch, SEED } from './trends';
 
 describe('gönderiden öneri', () => {
@@ -11,8 +11,18 @@ describe('gönderiden öneri', () => {
   });
   it('düz cümleyi başlık sanmaz', () => { expect(guessTitles('Bugün hava çok güzel')).toEqual([]); });
   it('AI cevabını doğrular', () => {
-    expect(parseSuggestions('İşte: ```json\n[{"type":"film","title":"Dune","year":"2021"},{"type":"oyun","title":"X"},{"title":"Y"}]\n```')).toMatchObject([{ type: 'film', title: 'Dune', year: 2021 }]);
-    expect(parseSuggestions('yok')).toEqual([]);
+    expect(parsePost('İşte: ```json\n{"summary":"Kış filmleri.","items":[{"type":"film","title":"Dune","year":"2021"},{"type":"film","title":"DUNE","year":2021},{"type":"oyun","title":"X"},{"title":"Y"}]}\n```'))
+      .toEqual({ summary: 'Kış filmleri.', items: [{ type: 'film', title: 'Dune', year: 2021 }] });
+    expect(parsePost('[{"type":"book","title":"Körlük"}]')?.items).toHaveLength(1);
+    expect(parsePost('{"summary":"Yemek tarifi","items":[]}')).toEqual({ summary: 'Yemek tarifi', items: [] });
+    expect(parsePost('yok')).toBeNull();
+  });
+  it('bağlantı türünü tanır', () => {
+    const w = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+    for (const u of ['https://youtu.be/dQw4w9WgXcQ?si=a', 'https://m.youtube.com/watch?app=x&v=dQw4w9WgXcQ&t=3', 'https://youtube.com/shorts/dQw4w9WgXcQ?feature=share']) expect(youtubeOf(`Bak ${u}`)).toBe(w);
+    for (const u of ['https://youtube.com/@kanal', 'https://youtube.com.evil.io/watch?v=dQw4w9WgXcQ', 'metin']) expect(youtubeOf(u)).toBeNull();
+    expect(isInstagram('https://www.instagram.com/reel/abc/')).toBe(true);
+    expect(isInstagram('https://notinstagram.com/reel/abc/')).toBe(false);
   });
   it('yalnızca bilinen sitelere gider', () => {
     expect(oembedFor('https://vm.tiktok.com/abc')).toContain('https://www.tiktok.com/oembed');
