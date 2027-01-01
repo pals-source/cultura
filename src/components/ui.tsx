@@ -69,11 +69,11 @@ export function useStuck() {
 /** Üst çubuğun yeri: kayan alanın dışında (App kurar). */
 export const BarSlot = createContext<HTMLElement | null>(null);
 
-export function TopBar({ title, stuck, back, actions }: { title: string; stuck: boolean; back?: { to: string; label: string }; actions?: ReactNode }) {
+export function TopBar({ title, stuck, back, actions, bare }: { title: string; stuck: boolean; bare?: boolean; back?: { to: string; label: string }; actions?: ReactNode }) {
   const slot = useContext(BarSlot);
   return (
     <>
-      <div className="topbar-space" />
+      <div className={'topbar-space' + (bare ? ' bare' : '')} />
       {slot && createPortal(
         <div className={'topbar' + (stuck ? ' stuck' : '')}>
           <div className="topbar-side">{back && <BackLink {...back} />}</div>
@@ -89,7 +89,7 @@ export function PageHeader({ title, eyebrow, back, actions }: { title: string; e
   const [ref, stuck] = useStuck();
   return (
     <>
-      <TopBar title={title} stuck={stuck} back={back} actions={actions} />
+      <TopBar title={title} stuck={stuck} back={back} actions={actions} bare={!!eyebrow && !back && !actions} />
       <header className="large-title">
         {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1 ref={ref}>{title}</h1>
