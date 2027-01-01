@@ -1,8 +1,10 @@
 import * as webpush from 'web-push';
-import { env, readRepoFile, readState, unseal, vapidKeys, writeState } from './_lib/common.js';
+import { authorize, env, readRepoFile, readState, unseal, vapidKeys, writeState } from './_lib/common.js';
 import { buildDigest, istanbulToday, type AirEp, type DigestInput } from './_lib/digest.js';
 
-/* Vercel Cron her sabah çağırır (vercel.json). Elle de çağrılabilir: /api/digest?dry=1 yalnızca önizler. */
+/* Vercel Cron her sabah çağırır (vercel.json). Adres herkese açık olduğu için:
+ * özetin içeriği yalnızca senkron anahtarıyla (?dry=1) görülür, yetkisiz çağrıya hiçbir ayrıntı dönmez,
+ * bildirim günde bir kez ve sabah 8'den sonra gider; başkasının çağırması fazladan bildirim üretmez. */
 
 async function freshAiring(contents: DigestInput['contents'], token: string) {
   if (!token) return;
@@ -23,34 +25,57 @@ async function freshAiring(contents: DigestInput['contents'], token: string) {
   }));
 }
 
-export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const secret = env('CRON_SECRET');
-  if (secret && req.headers.get('authorization') !== `Bearer ${secret}` && url.searchParams.get('key') !== secret)
-    return new Response('Yetkisiz', { status: 401 });
+const done = () => Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
 
+export async function GET(req: Request) {
+  const dry = new URL(req.url).searchParams.has('dry');
+  if (dry && !(await authorize(req))) return new Response('Yetkisiz', { status: 401 });
+  try {
+    const r = await run(dry);
+    if (dry) return Response.json(r, { headers: { 'Cache-Control': 'no-store' } });
+    console.log('digest', JSON.stringify({ sent: r.sent, reason: r.reason }));
+  } catch (e) {
+    console.error('digest', (e as Error).message);
+    // Cron kaydında görünsün; ayrıntı yalnızca sunucu kaydında
+    return new Response('Hata', { status: 500 });
+  }
+  return done();
+}
+
+async function run(dry: boolean): Promise<{ sent?: number; reason?: string; today?: string; digest?: unknown }> {
+  const tz = env('TZ_NAME') || 'Europe/Istanbul';
+  const now = new Date();
+  const today = istanbulToday(now, tz);
   const state = await readState();
+  if (!dry) {
+    if (state.digestSent === today) return { sent: 0, reason: 'bugün gönderildi' };
+    if (Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(now)) < 8) return { sent: 0, reason: 'henüz erken' };
+    if (!state.subs.length) return { sent: 0, reason: 'bildirim açan cihaz yok' };
+  }
   const dataToken = env('DATA_TOKEN') || unseal(state.dataToken);
-  if (!dataToken) return Response.json({ sent: 0, reason: 'henüz hiçbir cihaz bildirimleri açmadı' });
+  if (!dataToken) return { sent: 0, reason: 'henüz hiçbir cihaz bildirimleri açmadı' };
   const { data } = await readRepoFile<{ data: DigestInput }>('data.json', dataToken);
-  if (!data) return Response.json({ sent: 0, reason: 'veri yok' });
+  if (!data) return { sent: 0, reason: 'veri yok' };
   const input = data.data;
   for (const k of ['contents', 'episodes', 'watchEvents', 'subscriptions', 'knowledge', 'reviews'] as const) input[k] ??= [] as never;
   await freshAiring(input.contents, env('TMDB_TOKEN') || unseal(state.tmdbKey));
-  const today = istanbulToday(new Date(), env('TZ_NAME') || 'Europe/Istanbul');
   const digest = buildDigest(input, today);
-  if (url.searchParams.get('dry')) return Response.json({ today, digest });
-  if (!digest) return Response.json({ sent: 0, reason: 'bugün bildirilecek bir şey yok' });
+  if (dry) return { today, digest };
+  if (!digest) return { sent: 0, reason: 'bugün bildirilecek bir şey yok' };
 
-  const subs = state.subs;
   const k = vapidKeys();
   webpush.setVapidDetails('https://pals-source.github.io/cultura/', k.publicKey, k.privateKey);
   const dead: string[] = [];
   let sent = 0;
-  await Promise.all(subs.map(async (s) => {
+  await Promise.all(state.subs.map(async (s) => {
     try { await webpush.sendNotification(s.subscription as webpush.PushSubscription, JSON.stringify(digest), { TTL: 6 * 3600 }); sent++; }
     catch (e) { const code = (e as { statusCode?: number }).statusCode; if (code === 404 || code === 410) dead.push(s.deviceId); }
   }));
-  if (dead.length) await writeState({ ...state, subs: subs.filter((s) => !dead.includes(s.deviceId)) }).catch(() => {});
-  return Response.json({ today, sent, removed: dead.length });
+  if (sent || dead.length) {
+    // Okuma başarısız olursa boş döner; o zaman kayıtlı anahtarları ezme
+    const again = await readState();
+    const fresh = again.subs.length ? again : state;
+    await writeState({ ...fresh, subs: fresh.subs.filter((s) => !dead.includes(s.deviceId)), ...(sent ? { digestSent: today } : {}) });
+  }
+  return { sent };
 }

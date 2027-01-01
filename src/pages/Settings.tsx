@@ -7,6 +7,7 @@ import { applyTheme, type Theme } from '../lib/theme';
 import AiCard from '../components/AiCard';
 import { PageHeader, Segmented } from '../components/ui';
 import SyncCard from '../components/SyncCard';
+import { getConfig, syncNow } from '../lib/sync';
 import TmdbCard from '../components/TmdbCard';
 import ServerCard from '../components/ServerCard';
 
@@ -39,8 +40,12 @@ export default function Settings() {
       const b = parseBackup(await file.text());
       const n = counts(b);
       const summary = Object.entries(n).filter(([k, v]) => v && LABELS[k]).map(([k, v]) => `${v} ${LABELS[k]}`).join(', ') || 'boş yedek';
-      if (!window.confirm(`Yedek (${formatDate(b.exportedAt)}): ${summary}.\n\nBu cihazdaki TÜM veri bu yedekle değiştirilecek. Devam edilsin mi?`)) return;
+      const synced = !!(await getConfig());
+      if (!window.confirm(`Yedek (${formatDate(b.exportedAt)}): ${summary}.\n\n${synced ? 'Senkron açık: bütün cihazlarındaki' : 'Bu cihazdaki'} TÜM veri bu yedekle değiştirilecek, yedekten sonra eklediklerin silinecek. Devam edilsin mi?`)) return;
+      // Önce diğer cihazlardan gelenleri al ki yedekte olmayanlar onlarda da silinsin
+      if (synced) await syncNow();
       await restoreBackup(b);
+      if (synced) syncNow();
       const t = (b.data.settings as { key: string; value: unknown }[]).find((s) => s.key === 'theme');
       applyTheme((t?.value as Theme) ?? 'system');
       setMsg({ ok: true, text: `Geri yüklendi: ${summary}.` });

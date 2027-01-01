@@ -73,7 +73,9 @@ export async function writeLocal(local: Payload, merged: Payload) {
       if (changed.length) await db.table(t).bulkPut(changed);
       if (removed.length) await db.table(t).bulkDelete(removed);
     }
-    await db.tombstones.clear();
+    // Yalnızca süresi dolanları at: bu sırada yapılan silmelerin izi kaybolmasın
+    const live = new Set(merged.tombstones.map((t) => t.key));
+    await db.tombstones.bulkDelete(local.tombstones.filter((t) => !live.has(t.key)).map((t) => t.key));
     if (merged.tombstones.length) await db.tombstones.bulkPut(merged.tombstones);
   }));
 }

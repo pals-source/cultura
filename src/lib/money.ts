@@ -1,4 +1,5 @@
 import type { Subscription } from '../db/types';
+import { today } from './text';
 
 /** Aylığa normalize edilmiş tutar; ücret bilinmiyorsa null (sıfır sayılmaz). */
 export function monthly(s: Pick<Subscription, 'amount' | 'cadence'>): number | null {
@@ -37,19 +38,19 @@ export function money(n: number, currency: string) {
 /** Yenileme tarihi geçmişse dönem dönem ileri alınmış bir sonraki tarih. */
 export function upcomingRenewal(s: Pick<Subscription, 'nextRenewal' | 'cadence'>, from = new Date()): string | undefined {
   if (!s.nextRenewal || s.cadence === 'free') return s.nextRenewal;
-  const today = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
+  const day0 = today(from);
   const [y, m, day] = s.nextRenewal.split('-').map(Number);
   const step = s.cadence === 'yearly' ? 12 : 1;
   for (let k = 0; k < 600; k += step) {
     const last = new Date(Date.UTC(y, m - 1 + k + 1, 0)).getUTCDate();
     const d = new Date(Date.UTC(y, m - 1 + k, Math.min(day, last))).toISOString().slice(0, 10);
-    if (d >= today) return d;
+    if (d >= day0) return d;
   }
   return s.nextRenewal;
 }
 
 export function daysUntil(date: string, from = new Date()) {
-  const a = new Date(from.toISOString().slice(0, 10) + 'T00:00:00').getTime();
+  const a = new Date(today(from) + 'T00:00:00').getTime();
   const b = new Date(date + 'T00:00:00').getTime();
   return Math.round((b - a) / 86400000);
 }

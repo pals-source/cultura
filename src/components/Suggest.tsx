@@ -6,7 +6,7 @@ import { createContent } from '../db/content';
 import { createFromBook, createFromMedia } from '../db/quickAdd';
 import { CONTENT_TYPES, type Content, type Status } from '../db/types';
 import { searchBooks } from '../lib/books';
-import { displayTitle, normalize } from '../lib/text';
+import { displayTitle, normalize, today } from '../lib/text';
 import { getMediaDetails, type MediaHit } from '../lib/tmdb';
 import { bestMatch, resolveSuggestion, suggestionKey, type Suggestion } from '../lib/trends';
 import { More, Poster, Sheet } from './ui';
@@ -49,7 +49,7 @@ export async function addSuggestion(s: Suggestion, status: Status): Promise<stri
   }
   return createContent({
     type: s.type, title: s.local ?? s.title, originalTitle: s.local ? s.title : undefined, creator: s.creator, year: s.year,
-    coverUrl: s.poster, status, progress: 0,
+    coverUrl: s.poster, status, progress: 0, endDate: status === 'completed' ? today() : undefined,
   });
 }
 

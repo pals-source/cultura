@@ -1,6 +1,6 @@
 import type { Content, Subscription } from '../db/types';
 import { upcomingRenewal } from './money';
-import { displayTitle } from './text';
+import { displayTitle, today } from './text';
 
 export interface CalEvent { date: string; kind: 'episode' | 'premiere' | 'renewal'; title: string; detail: string; link?: string }
 
@@ -9,7 +9,7 @@ const label = (s: number, e: number) => `S${pad(s)}B${pad(e)}`;
 
 export function buildEvents(contents: Content[], subs: Subscription[], from: string, days = 90): CalEvent[] {
   const end = new Date(from + 'T00:00:00'); end.setDate(end.getDate() + days);
-  const endIso = end.toISOString().slice(0, 10);
+  const endIso = today(end);
   const out: CalEvent[] = [];
   for (const c of contents) {
     if (c.type !== 'series' || !c.airing || c.status === 'dropped') continue;

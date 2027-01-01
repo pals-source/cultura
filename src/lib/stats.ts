@@ -1,5 +1,6 @@
 import type { BookEdition, Content, Subscription, WatchEvent } from '../db/types';
 import { summarize } from './money';
+import { today } from './text';
 
 export interface YearStats {
   year: number;
@@ -14,12 +15,13 @@ export interface YearStats {
   topRated: Content[];
 }
 
-const yearOf = (iso?: string) => (iso ? Number(iso.slice(0, 4)) : undefined);
+/** İzleme kaydı UTC zaman damgasıdır, bitiş tarihi düz gündür; ikisi de cihazın gününe göre okunur. Tarihi bilinmeyen kayıt boştur. */
+const yearOf = (iso?: string) => (iso ? Number((iso.length === 10 ? iso : today(new Date(iso))).slice(0, 4)) : undefined);
 
 export function yearsWithData(contents: Content[], events: WatchEvent[]): number[] {
   const ys = new Set<number>([new Date().getFullYear()]);
   for (const c of contents) if (c.status === 'completed' && c.endDate) ys.add(yearOf(c.endDate)!);
-  for (const e of events) ys.add(yearOf(e.date)!);
+  for (const e of events) if (e.date) ys.add(yearOf(e.date)!);
   return [...ys].sort((a, b) => b - a);
 }
 

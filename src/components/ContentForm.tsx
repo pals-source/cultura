@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { addSeason, createContent, saveEdition, updateContent } from '../db/content';
+import { addSeason, createContent, fillWatched, saveEdition, updateContent } from '../db/content';
 import type { MediaDetails } from '../lib/tmdb';
 import { today } from '../lib/text';
 import MediaLookup from './MediaLookup';
@@ -101,6 +101,7 @@ export default function ContentForm({
       const have = await db.episodes.where('contentId').equals(id).count();
       if (!have) for (const s of media.seasons) await addSeason(id, s.season, s.episodes);
     }
+    if (t === 'series' && data.status === 'completed' && initial?.status !== 'completed') await fillWatched(id);
     if (t === 'book' && book && (book.isbn || book.pages)) {
       const existing = await db.editions.where('contentId').equals(id).toArray();
       if (!existing.some((e) => e.format === book.format || (book.isbn && e.isbn === book.isbn)))
@@ -144,7 +145,7 @@ export default function ContentForm({
           </select>
         </Field>
         <Field label="Durum">
-          <select value={f.status} onChange={set('status')}>
+          <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as Status, endDate: e.target.value === 'completed' && !f.endDate ? today() : f.endDate })}>
             {Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Field>

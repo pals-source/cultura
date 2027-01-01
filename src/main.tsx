@@ -4,6 +4,7 @@ import { HashRouter } from 'react-router-dom';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import { db, migrateOriginalTitles, requestPersistence } from './db/db';
+import { mergeDuplicateEpisodes, repairSeries } from './db/content';
 import { startSync } from './lib/sync';
 import { backfillPosters, refreshAiring } from './lib/tmdb';
 import { applyTheme, type Theme } from './lib/theme';
@@ -13,7 +14,7 @@ registerSW({ immediate: true });
 requestPersistence();
 migrateOriginalTitles().catch(() => {}).finally(() => {
   startSync().catch(() => {});
-  setTimeout(() => backfillPosters().then(() => refreshAiring()).catch(() => {}), 4000);
+  setTimeout(() => mergeDuplicateEpisodes().then(repairSeries).catch(() => {}).then(backfillPosters).then(() => refreshAiring()).catch(() => {}), 4000);
 });
 db.settings.get('theme').then((t) => applyTheme((t?.value as Theme) ?? 'system')).catch(() => {});
 

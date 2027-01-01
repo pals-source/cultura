@@ -8,7 +8,7 @@ import Icon from '../components/Icon';
 import { findOwned, fromHit, SuggestionSheet } from '../components/Suggest';
 import { BackLink, confirmDelete, Field, More, numOrUndef, Poster, Progress, Section, Sheet, Tile, useStuck } from '../components/ui';
 import {
-  addQuote, addSeason, deleteContent, deleteEdition, deleteSeason, epLabel, nextEpisode, saveEdition,
+  addQuote, addSeason, deleteContent, deleteEdition, deleteSeason, epLabel, isAired, nextEpisode, saveEdition,
   setStatus, sortEpisodes, spoilerBoundary, unwatchEpisode, updateContent, watchEpisode, watchSeason,
 } from '../db/content';
 import { db } from '../db/db';
@@ -93,6 +93,9 @@ export default function ContentDetail() {
                   <option value="">Puansız</option>
                   {Array.from({ length: 10 }, (_, i) => 10 - i).map((n) => <option key={n} value={n}>{n}</option>)}
                 </select></label>
+              {c.status === 'completed' && <label className="q">{c.endDate ? formatDate(c.endDate) : 'Tarih ekle'}<small>{reads(c) ? 'Bitiş' : c.type === 'podcast' ? 'Dinleme' : 'İzleme'}</small>
+                <input type="date" value={c.endDate ?? ''} max={localDate()} aria-label="Bitiş tarihi" onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* tarayıcı kendi açar */ } }}
+                  onChange={(e) => updateContent(c.id, { endDate: e.target.value || undefined })} /></label>}
             </div>
           </div>
         </div>
@@ -145,6 +148,8 @@ export default function ContentDetail() {
   );
 }
 
+const reads = (c: Content) => c.type === 'book' || c.type === 'article';
+
 /** Sayfanın tek ana düğmesi: bu içerikte sıradaki doğal adım. */
 function PrimaryAction({ c }: { c: Content }) {
   const eps = useLiveQuery(() => db.episodes.where('contentId').equals(c.id).toArray(), [c.id]);
@@ -152,14 +157,16 @@ function PrimaryAction({ c }: { c: Content }) {
   const editions = useLiveQuery(() => db.editions.where('contentId').equals(c.id).toArray(), [c.id]);
   const [paging, setPaging] = useState(false);
   if (!eps || !events || !editions) return <div style={{ height: 50 }} />;
-  const reading = c.type === 'book' || c.type === 'article';
-  const finish = () => updateContent(c.id, { status: 'completed', endDate: c.endDate ?? localDate() });
+  const reading = reads(c);
+  const doneLabel = reading ? 'Bitirdim' : c.type === 'podcast' ? 'Dinledim' : 'İzledim';
+  const finish = () => setStatus(c.id, 'completed');
   const start = () => updateContent(c.id, { status: 'in_progress', startDate: c.startDate ?? localDate() });
 
   if (c.type === 'series' && eps.length) {
     const next = nextEpisode(eps, new Set(events.map((w) => w.episodeId)));
-    if (!next) return <p className="muted" style={{ margin: 0 }}>Tüm bölümleri izledin.</p>;
-    if (!isAired(c, next)) return <p className="muted" style={{ margin: 0 }}>Yayınlananların hepsini izledin.{c.airing?.next ? ` Yeni bölüm ${formatDate(c.airing.next.date)} tarihinde.` : ''}</p>;
+    if (!next) return <><p className="muted" style={{ margin: 0 }}>Tüm bölümleri izledin.</p>
+      {c.status === 'in_progress' && <button className="btn primary block" onClick={finish}><Icon name="check" size={20} />Diziyi bitirdim</button>}</>;
+    if (!isAired(c.airing, next)) return <p className="muted" style={{ margin: 0 }}>Yayınlananların hepsini izledin.{c.airing?.next ? ` Yeni bölüm ${formatDate(c.airing.next.date)} tarihinde.` : ''}</p>;
     return <><button className="btn primary block" onClick={() => watchEpisode(c.id, next.id, c.duration)}><Icon name="check" size={20} />{next.season}. sezon {next.number}. bölümü izledim</button>
       {c.progress > 0 && <Progress value={c.progress} />}</>;
   }
@@ -171,7 +178,7 @@ function PrimaryAction({ c }: { c: Content }) {
   return (
     <>
       {ed ? <button className="btn primary block" onClick={() => setPaging(true)}>{ed.pagesRead ?? 0} / {ed.pagesTotal} sayfa · Güncelle</button>
-        : <button className="btn primary block" onClick={finish}><Icon name="check" size={20} />{reading ? 'Bitirdim' : 'İzledim'}</button>}
+        : <button className="btn primary block" onClick={finish}><Icon name="check" size={20} />{doneLabel}</button>}
       <Progress value={c.progress} />
       {!ed && c.type !== 'series' && <ProgressEditor c={c} />}
       {paging && ed && <PageSheet e={ed} onFinish={finish} onClose={() => setPaging(false)} />}
@@ -194,11 +201,6 @@ function PageSheet({ e, onFinish, onClose }: { e: import('../db/types').BookEdit
       </form>
     </Sheet>
   );
-}
-
-function isAired(c: Content, e: { season: number; number: number }) {
-  const l = c.airing?.lastAired;
-  return !l || e.season < l.season || (e.season === l.season && e.number <= l.episode);
 }
 
 function ProgressEditor({ c }: { c: Content }) {
@@ -362,7 +364,7 @@ function SeriesSection({ c }: { c: Content }) {
                 <button className={'ep-check' + (on ? ' on' : '')} aria-pressed={on} aria-label={`${epLabel(e)} izlendi`} onClick={() => tap(e.id)}><i><Icon name="check" size={16} /></i></button>
                 <div className="ep-main">
                   <div className="ep-name">{e.number}. {i?.name ?? 'Bölüm'}{n > 1 && <span className="muted small"> ×{n}</span>}</div>
-                  {i?.date && <div className="small muted">{isAired(c, e) ? formatDate(i.date) : `${formatDate(i.date)} tarihinde yayınlanacak`}</div>}
+                  {i?.date && <div className="small muted">{isAired(c.airing, e) ? formatDate(i.date) : `${formatDate(i.date)} tarihinde yayınlanacak`}</div>}
                   {i?.overview && (canSee ? <p className="small muted" style={{ margin: '4px 0 0' }}>{i.overview}</p>
                     : <button className="link" style={{ padding: '4px 0', fontSize: '.875rem' }} onClick={() => setPeek(new Set(peek).add(e.id))}>Özeti göster (izlemedin)</button>)}
                 </div>

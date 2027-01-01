@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { epLabel } from '../db/content';
 import { db } from '../db/db';
 import type { Content } from '../db/types';
+import { today } from './text';
 import { firstUnwatchedAired } from './tmdb';
 
 export interface AirInfo { newEp?: string; soon?: { label: string; date: string } }
@@ -16,7 +17,7 @@ export function useAirInfo(contents: Content[] | undefined) {
     const watched = new Set((events ?? []).map((e) => e.episodeId));
     const byContent = new Map<string, { id: string; season: number; number: number }[]>();
     for (const e of episodes ?? []) { if (!byContent.has(e.contentId)) byContent.set(e.contentId, []); byContent.get(e.contentId)!.push(e); }
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = today();
     for (const c of contents ?? []) {
       if (c.type !== 'series' || !c.airing) continue;
       const eps = byContent.get(c.id) ?? [];

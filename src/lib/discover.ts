@@ -1,4 +1,5 @@
 import { db } from '../db/db';
+import { today } from './text';
 
 /* Keşif: Türkçe Vikipedi'den "Tarihte bugün" ve günün maddesi. Günlük önbelleklenir. */
 
@@ -75,8 +76,7 @@ async function fetchArticle(d: Date): Promise<Article | undefined> {
   return undefined;
 }
 
-export const localDate = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const localDate = today;
 
 export async function getDiscover(d = new Date()): Promise<Discover> {
   const key = `discover:${localDate(d)}`;
