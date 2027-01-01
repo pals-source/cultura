@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { db } from '../db/db';
 import { urlOf } from '../lib/post';
-import { createFromBook, createFromMedia } from '../db/quickAdd';
+import { createFromBook, createFromMedia, findByTmdb } from '../db/quickAdd';
 import { CONTENT_TYPES, STATUSES, type ContentType } from '../db/types';
 import { cleanIsbn, searchBooks, type BookHit } from '../lib/books';
 import { matches } from '../lib/text';
@@ -85,7 +85,10 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
     setAdding(r.key);
     try {
       let id: string;
-      if (r.book) id = await createFromBook(r.book);
+      const owned = r.media && findByTmdb(await db.contents.toArray(), r.media.kind, r.media.tmdbId);
+      // Arşivde varsa ikinci kayıt açılmaz, var olan gösterilir
+      if (owned) id = owned.id;
+      else if (r.book) id = await createFromBook(r.book);
       else {
         const d = await getMediaDetails(r.media!.kind, r.media!.tmdbId);
         id = await createFromMedia(d, r.media!.kind === 'tv' ? 'series' : d.isDocumentary ? 'documentary' : 'film');

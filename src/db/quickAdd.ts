@@ -1,8 +1,11 @@
 import { addSeason, createContent, fillWatched, saveEdition } from './content';
-import type { BookFormat, ContentType, Status } from './types';
+import type { BookFormat, Content, ContentType, Status } from './types';
 import type { BookHit } from '../lib/books';
 import type { MediaDetails } from '../lib/tmdb';
 import { today } from '../lib/text';
+
+export const findByTmdb = (contents: Content[], kind: 'movie' | 'tv', tmdbId: number) =>
+  contents.find((c) => c.externalIds?.tmdb === `${kind}/${tmdbId}`);
 
 export async function createFromMedia(d: MediaDetails, type: ContentType, status: Status = 'planned') {
   const id = await createContent({

@@ -74,11 +74,17 @@ function queueTombstone(table: string, id: string) {
   setTimeout(() => { flushTombstones().catch(() => {}); }, 0);
 }
 export async function flushTombstones() {
+  const read = (): Tombstone[] => JSON.parse(localStorage.getItem(PENDING) ?? '[]');
   let list: Tombstone[] = [];
-  try { list = JSON.parse(localStorage.getItem(PENDING) ?? '[]'); } catch { return; }
+  try { list = read(); } catch { return; }
   if (!list.length) return;
   await db.tombstones.bulkPut(list);
-  try { localStorage.removeItem(PENDING); } catch { /* ignore */ }
+  // Yazma sürerken eklenen izler kalsın: çok bölümlü dizide dizinin kendi izi en son gelir
+  try {
+    const done = new Set(list.map((t) => `${t.key}:${t.at}`));
+    const rest = read().filter((t) => !done.has(`${t.key}:${t.at}`));
+    if (rest.length) localStorage.setItem(PENDING, JSON.stringify(rest)); else localStorage.removeItem(PENDING);
+  } catch { /* ignore */ }
 }
 
 export async function withoutTracking<T>(fn: () => Promise<T>): Promise<T> {
