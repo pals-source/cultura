@@ -161,7 +161,7 @@ function NowCard({ c, episodes, watched, newEp, pages }: { c: Content; episodes:
         <span className="now-foot">
           {next && aired ? <button className="btn mini" onClick={(e) => { e.preventDefault(); watchEpisode(c.id, next.id, c.duration); }}><Icon name="check" size={16} />İzledim</button>
             : <span className="link" style={{ padding: 0 }}>{next ? 'Yeni bölüm bekleniyor' : c.type === 'book' || c.type === 'article' ? 'Kaldığın yeri güncelle' : 'Devam et'}</span>}
-          {c.type !== 'book' && c.type !== 'article' && <Platforms tmdbId={c.externalIds?.tmdb} fallback={c.platform} />}
+          {c.type !== 'book' && c.type !== 'article' && <Platforms tmdbId={c.externalIds?.tmdb} saved={c.platform} />}
         </span>
       </span>
     </Link>
