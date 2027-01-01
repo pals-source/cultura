@@ -126,7 +126,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .now-foot > .btn { flex: none; }
 .now-foot > .link { line-height: 1.25; }
 .platforms { flex: 1 1 24px; min-width: 24px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; height: 24px; overflow: hidden; }
-.platform-tile { width: 24px; height: 24px; border-radius: 6px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--text); font-size: .5625rem; font-weight: 700; letter-spacing: -.02em; }
+.platform-tile { width: 24px; height: 24px; border-radius: 6px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--text); font-size: .5rem; line-height: 1; font-weight: 800; letter-spacing: -.02em; }
 .platforms img { width: 24px; height: 24px; border-radius: 6px; flex: none; border: .5px solid var(--border); }
 
 /* Öne çıkan öneri kartı */

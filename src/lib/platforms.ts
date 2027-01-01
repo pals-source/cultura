@@ -29,5 +29,8 @@ export function platformIcons(text?: string): PlatformIcon[] {
   return out;
 }
 
-/** Logosu bilinmeyen platformun kısaltması: kısa ad olduğu gibi, uzun ad ilk harfiyle. */
-export const shortName = (name: string) => (name.length <= 3 ? name : name[0]).toLocaleUpperCase('tr');
+/** Logosu bilinmeyen platformun kısaltması: "NOW TV" → NOW, "Kanal D" → D, "TRT 1" → TRT1; uzun ad ilk harfiyle. */
+export function shortName(name: string) {
+  const n = name.trim().replace(/^kanal\s+/i, '').replace(/\s+tv$/i, '').replace(/\s+(?=\d)/g, '');
+  return (n.length <= 4 ? n : n[0]).toLocaleUpperCase('tr');
+}

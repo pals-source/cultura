@@ -12,7 +12,7 @@ describe('platform simgeleri', () => {
   });
   it('logosu olmayan platform kısaltmayla gösterilir', () => {
     expect(platformIcons('puhutv')).toEqual([{ name: 'puhutv', logo: undefined }]);
-    expect([shortName('puhutv'), shortName('TOD'), shortName('TV+')]).toEqual(['P', 'TOD', 'TV+']);
+    expect(['puhutv', 'TOD', 'TV+', 'NOW', 'NOW TV', 'Kanal D', 'TRT 1', 'Show TV'].map(shortName)).toEqual(['P', 'TOD', 'TV+', 'NOW', 'NOW', 'D', 'TRT1', 'SHOW']);
     expect(platformIcons(undefined)).toEqual([]);
   });
 });

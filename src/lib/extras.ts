@@ -92,11 +92,11 @@ export async function getCast(c: Content): Promise<CastMember[]> {
   } catch { return hit?.cast ?? []; }
 }
 
-/** Türkiye'de yayınlandığı platformlar ve logoları. Platformlar değiştiği için üç günde bir yenilenir. */
+/** Türkiye'de yayınlandığı kanal ve platformlar, varsa logoları. Platformlar değiştiği için üç günde bir yenilenir. */
 export async function getPlatforms(tmdbId: string | undefined): Promise<StreamProvider[]> {
   const m = tmdbId?.match(/^(tv|movie)\/(\d+)$/);
   if (!m) return [];
-  const key = `streams:${m[0]}`;
+  const key = `streams2:${m[0]}`;
   const hit = (await db.local.get(key))?.value as { at: number; items: StreamProvider[] } | undefined;
   if (hit && Date.now() - hit.at < 3 * 864e5) return hit.items;
   try {

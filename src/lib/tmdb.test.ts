@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapDetail, mapSearch, mapStreams } from './tmdb';
+import { mapChannels, mapDetail, mapSearch, mapStreams } from './tmdb';
 
 describe('TMDB', () => {
   it('arama sonuçlarını çevirir', () => {
@@ -39,6 +39,10 @@ describe('TMDB', () => {
       { name: 'HBO Max', logo: 'https://image.tmdb.org/t/p/w92/h.jpg' },
     ]);
     expect(mapStreams({ results: {} })).toEqual([]);
+  });
+  it('kanal yalnızca Türk dizisinde gösterilir', () => {
+    expect(mapChannels({ origin_country: ['TR'], networks: [{ name: 'NOW', origin_country: 'TR' }] })).toEqual([{ name: 'NOW' }]);
+    expect(mapChannels({ origin_country: ['US'], networks: [{ name: 'HBO', origin_country: 'US' }] })).toEqual([]);
   });
   it('film: yönetmen ve belgesel tespiti', () => {
     const d = mapDetail({ id: 9, title: 'X', runtime: 90, genres: [{ id: 99, name: 'Belgesel' }], credits: { crew: [{ name: 'Y', job: 'Director' }, { name: 'Z', job: 'Writer' }] } }, 'movie');
