@@ -6,7 +6,7 @@ import App from './App';
 import { db, migrateOriginalTitles, requestPersistence } from './db/db';
 import { mergeDuplicateEpisodes, repairSeries } from './db/content';
 import { startSync } from './lib/sync';
-import { backfillPosters, refreshAiring } from './lib/tmdb';
+import { backfillPosters, refreshAiring, shareTmdbKey } from './lib/tmdb';
 import { applyTheme, type Theme } from './lib/theme';
 import './styles.css';
 
@@ -14,7 +14,7 @@ registerSW({ immediate: true });
 requestPersistence();
 migrateOriginalTitles().catch(() => {}).finally(() => {
   startSync().catch(() => {});
-  setTimeout(() => mergeDuplicateEpisodes().then(repairSeries).catch(() => {}).then(backfillPosters).then(() => refreshAiring()).catch(() => {}), 4000);
+  setTimeout(() => mergeDuplicateEpisodes().then(repairSeries).catch(() => {}).then(shareTmdbKey).catch(() => {}).then(backfillPosters).then(() => refreshAiring()).catch(() => {}), 4000);
 });
 db.settings.get('theme').then((t) => applyTheme((t?.value as Theme) ?? 'system')).catch(() => {});
 

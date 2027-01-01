@@ -6,7 +6,7 @@ import { searchBooks } from '../lib/books';
 import { expandPost, guessTitles, isInstagram, isPodcast, MAX_SHOTS, urlOf, youtubeOf } from '../lib/post';
 import { getScans, savePost, startScan } from '../lib/posts';
 import { aiReady } from '../lib/server';
-import { getTmdbKey, searchMedia } from '../lib/tmdb';
+import { searchMedia, tmdbReady } from '../lib/tmdb';
 import { suggestionKey, type Suggestion } from '../lib/trends';
 import { isTalk } from '../lib/talks';
 import Icon from './Icon';
@@ -17,7 +17,7 @@ import { WorkRow } from './Works';
 
 /** Adı bilinen ama türü bilinmeyen başlık için kitap, film ve dizi adayları. */
 async function candidates(title: string): Promise<Suggestion[]> {
-  const [m, b] = await Promise.allSettled([getTmdbKey().then((k) => (k ? searchMedia(title) : [])), searchBooks(title)]);
+  const [m, b] = await Promise.allSettled([tmdbReady().then((k) => (k ? searchMedia(title) : [])), searchBooks(title)]);
   return [
     ...(m.status === 'fulfilled' ? m.value.slice(0, 3).map(fromHit) : []),
     ...(b.status === 'fulfilled' ? b.value.slice(0, 2).map((h): Suggestion => ({ type: 'book', title: h.title, creator: h.authors.join(', ') || undefined, year: h.year, poster: h.cover })) : []),

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { db } from '../db/db';
 import { urlOf } from '../lib/post';
@@ -7,7 +7,7 @@ import { createFromBook, createFromMedia } from '../db/quickAdd';
 import { CONTENT_TYPES, STATUSES, type ContentType } from '../db/types';
 import { cleanIsbn, searchBooks, type BookHit } from '../lib/books';
 import { matches } from '../lib/text';
-import { getMediaDetails, getTmdbKey, searchMedia, type MediaHit } from '../lib/tmdb';
+import { findByLinks, getMediaDetails, mediaLinks, NoTmdb, searchMedia, type MediaHit } from '../lib/tmdb';
 import ContentForm from './ContentForm';
 import FromPost, { PostRow } from './FromPost';
 import Icon from './Icon';
@@ -20,6 +20,16 @@ const FILTERS: Record<Exclude<Filter, ''>, string> = { book: 'Kitap', film: 'Fil
 
 interface Result { key: string; type: ContentType; title: string; local?: string; sub: string; img?: string; book?: BookHit; media?: MediaHit }
 
+const fromMedia = (h: MediaHit): Result => ({
+  key: `m${h.kind}${h.tmdbId}`, type: h.kind === 'tv' ? 'series' : 'film', title: h.originalTitle ?? h.title,
+  local: h.originalTitle ? h.title : undefined,
+  sub: [h.kind === 'tv' ? 'Dizi' : 'Film', h.year].filter(Boolean).join(' · '), img: h.poster, media: h,
+});
+const fromBook = (h: BookHit, i: number): Result => ({
+  key: `b${h.isbn ?? i}${h.title}`, type: 'book', title: h.title,
+  sub: ['Kitap', h.authors.join(', '), h.year, h.pages && `${h.pages} s.`].filter(Boolean).join(' · '), img: h.cover, book: h,
+});
+
 /** Tam ekran ekleme: arama çubuğu doğrudan açılır, yazdıkça kitap + film + dizi sonuçları gelir. */
 export default function AddSearch({ initialType, initialQuery = '', onClose }: { initialType?: ContentType; initialQuery?: string; onClose: () => void }) {
   const nav = useNavigate();
@@ -27,8 +37,9 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
   const input = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState(initialQuery);
   const [filter, setFilter] = useState<Filter>(initialType === 'book' || initialType === 'film' || initialType === 'series' ? initialType : '');
-  const [results, setResults] = useState<Result[] | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [books, setBooks] = useState<Result[] | null>(null);
+  const [media, setMedia] = useState<Result[] | null>(null);
+  const [busy, setBusy] = useState(0);
   const [adding, setAdding] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [hasTmdb, setHasTmdb] = useState(true);
@@ -39,45 +50,36 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
   const [post, setPost] = useState<string | null>(null);
   const local = useLiveQuery(() => db.contents.toArray(), []) ?? [];
 
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); input.current?.focus(); getTmdbKey().then((k) => setHasTmdb(!!k)); }, []);
+  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); input.current?.focus(); }, []);
 
   useEffect(() => {
     const query = q.trim();
-    if (query.length < 2) { setResults(null); setErrors([]); return; }
+    setBooks(null); setMedia(null); setErrors([]);
+    if (query.length < 2) { setBusy(0); return; }
     const ctrl = new AbortController();
-    const t = setTimeout(async () => {
-      setBusy(true);
-      const wantBooks = filter === '' || filter === 'book';
-      const wantMedia = (filter === '' || filter === 'film' || filter === 'series') && hasTmdb && !cleanIsbn(query);
-      const [b, m] = await Promise.allSettled([
-        wantBooks ? searchBooks(query, ctrl.signal) : Promise.resolve([]),
-        wantMedia ? searchMedia(query, filter === 'film' ? 'movie' : filter === 'series' ? 'tv' : undefined) : Promise.resolve([]),
-      ]);
+    const links = mediaLinks(query);
+    const wantBooks = !links.length && (filter === '' || filter === 'book');
+    const wantMedia = links.length > 0 || (filter !== 'book' && !cleanIsbn(query));
+    setBusy(Number(wantBooks) + Number(wantMedia));
+    // Her kaynak gelir gelmez gösterilir; yavaş kalan kitap servisi film ve dizileri bekletmez
+    const run = <T,>(label: string, job: Promise<T>, put: (v: T) => void) => job.then((v) => { if (!ctrl.signal.aborted) put(v); }, (e: Error) => {
       if (ctrl.signal.aborted) return;
-      const errs: string[] = [];
-      if (b.status === 'rejected') errs.push(`Kitap araması: ${(b.reason as Error).message}`);
-      if (m.status === 'rejected') errs.push(`Film/dizi araması: ${(m.reason as Error).message}`);
-      const media: Result[] = (m.status === 'fulfilled' ? m.value : []).map((h) => ({
-        key: `m${h.kind}${h.tmdbId}`, type: h.kind === 'tv' ? 'series' : 'film', title: h.originalTitle ?? h.title,
-        local: h.originalTitle ? h.title : undefined,
-        sub: [h.kind === 'tv' ? 'Dizi' : 'Film', h.year].filter(Boolean).join(' · '), img: h.poster, media: h,
-      }));
-      const books: Result[] = (b.status === 'fulfilled' ? b.value : []).map((h, i) => ({
-        key: `b${h.isbn ?? i}${h.title}`, type: 'book', title: h.title,
-        sub: ['Kitap', h.authors.join(', '), h.year, h.pages && `${h.pages} s.`].filter(Boolean).join(' · '), img: h.cover, book: h,
-      }));
-      // Karışık listede film/dizi ve kitapları sırayla harmanla
-      const mixed: Result[] = [];
-      for (let i = 0; i < Math.max(media.length, books.length); i++) {
-        if (media[i]) mixed.push(media[i]);
-        if (books[i]) mixed.push(books[i]);
-      }
-      setResults(filter === '' ? mixed : [...media, ...books]);
-      setErrors(errs);
-      setBusy(false);
+      if (e instanceof NoTmdb) setHasTmdb(false); else setErrors((l) => [...l, `${label}: ${e.message}`]);
+    }).finally(() => { if (!ctrl.signal.aborted) setBusy((n) => n - 1); });
+    const t = setTimeout(() => {
+      if (wantBooks) void run('Kitap araması', searchBooks(query, ctrl.signal), (l) => setBooks(l.map(fromBook)));
+      if (wantMedia) void run('Film ve dizi araması', links.length ? findByLinks(links) : searchMedia(query, filter === 'film' ? 'movie' : filter === 'series' ? 'tv' : undefined), (l) => { setHasTmdb(true); setMedia(l.map(fromMedia)); });
     }, 350);
     return () => { clearTimeout(t); ctrl.abort(); };
-  }, [q, filter, hasTmdb]);
+  }, [q, filter]);
+
+  // Karışık listede film/dizi ve kitaplar sırayla harmanlanır
+  const results = useMemo(() => {
+    if (!books && !media) return null;
+    const out: Result[] = [];
+    for (let i = 0; i < Math.max(media?.length ?? 0, books?.length ?? 0); i++) out.push(...[media?.[i], books?.[i]].filter((r) => !!r));
+    return out;
+  }, [books, media]);
 
   async function add(r: Result) {
     setAdding(r.key);
@@ -96,6 +98,7 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
     }
   }
 
+  const linked = mediaLinks(q).length > 0;
   const inArchive = q.trim().length >= 2 ? local.filter((c) => matches(q, c.title, c.originalTitle, c.creator)).slice(0, 3) : [];
 
   return (
@@ -103,9 +106,9 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
       <div className="sheet-head" style={{ paddingLeft: 16, touchAction: 'auto' }}>
         <label className="searchfield" style={{ flex: 1 }}>
           <Icon name="search" size={19} />
-          <input ref={input} type="search" value={q} onChange={(e) => { const v = e.target.value; if (urlOf(v)) { setQ(''); setPost(v.trim()); } else setQ(v); }} enterKeyHint="search"
-            placeholder="Kitap, film ya da dizi" aria-label="Eklemek için ara" autoFocus autoComplete="off" />
-          {busy && <span className="spin" role="status" aria-label="Aranıyor" />}
+          <input ref={input} type="search" value={q} onChange={(e) => { const v = e.target.value; if (urlOf(v) && !mediaLinks(v).length) { setQ(''); setPost(v.trim()); } else setQ(v); }} enterKeyHint="search"
+            placeholder="Ad ya da IMDb bağlantısı" aria-label="Eklemek için ara" autoFocus autoComplete="off" />
+          {busy > 0 && <span className="spin" role="status" aria-label="Aranıyor" />}
         </label>
         <button className="link" onClick={onClose}>Vazgeç</button>
       </div>
@@ -137,7 +140,7 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
 
         {results && (
           <div className="hits">
-            {results.length === 0 && !busy && <p className="muted">Sonuç bulunamadı.</p>}
+            {results.length === 0 && !busy && <p className="muted">{linked ? 'Bu bağlantıdaki yapım TMDB\'de bulunamadı. Adını yazarak ara.' : 'Sonuç bulunamadı.'}</p>}
             {results.map((r) => (
               <button key={r.key} className="hit" onClick={() => add(r)} disabled={!!adding}>
                 <Poster src={r.img} title={r.title} />
@@ -152,7 +155,7 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
           </div>
         )}
 
-        {q.trim() && (
+        {q.trim() && !linked && (
           <button className="btn" style={{ width: '100%', marginTop: 10 }}
             onClick={() => setManual({ type: filter || 'book', title: q.trim() })}>
             “{q.trim()}” adıyla elle ekle

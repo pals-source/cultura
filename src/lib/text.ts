@@ -32,3 +32,12 @@ export function displayTitle(c: { title: string; originalTitle?: string }): { ma
 /** Cihazın saatine göre gün (UTC'ye göre alınırsa gece 00:00–03:00 arası bir gün geride kalır). */
 export const today = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Süre dolunca isteği keser (AbortSignal.any eski iOS'ta yok). */
+export function timeout(ms: number, signal?: AbortSignal): AbortSignal {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms);
+  if (signal?.aborted) c.abort();
+  signal?.addEventListener('abort', () => { clearTimeout(t); c.abort(); }, { once: true });
+  return c.signal;
+}

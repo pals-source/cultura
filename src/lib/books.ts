@@ -1,5 +1,7 @@
 /* Kitap bilgisi: Google Books + Open Library (anahtarsız, ücretsiz). */
 
+import { timeout } from './text';
+
 export interface BookHit {
   title: string;
   authors: string[];
@@ -78,7 +80,7 @@ export function mapOpenLibrary(json: { docs?: OLDoc[] }, isbn?: string): BookHit
 }
 
 async function getJson(url: string, signal?: AbortSignal) {
-  const r = await fetch(url, { signal });
+  const r = await fetch(url, { signal: timeout(8_000, signal) });
   if (!r.ok) throw new Error(String(r.status));
   return r.json();
 }
