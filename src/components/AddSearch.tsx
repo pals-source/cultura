@@ -118,7 +118,7 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
         </div>
 
         {!hasTmdb && filter !== 'book' && (
-          <p className="small muted">Film ve dizi araması için <Link to="/ayarlar" onClick={onClose}>Ayarlar</Link>'dan TMDB anahtarını gir.</p>
+          <p className="small muted">Film ve dizi araması için <Link to="/ayarlar/film-dizi" onClick={onClose}>Ayarlar</Link>'dan TMDB anahtarını gir.</p>
         )}
 
         {inArchive.length > 0 && (

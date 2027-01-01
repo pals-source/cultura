@@ -76,7 +76,7 @@ export default function RoadMode() {
 
   return (
     <section className="stack road">
-      <PageHeader title="Yol modu" back={{ to: '/', label: 'Bugün' }} />
+      <PageHeader title="Yol modu" back={{ to: '/profil', label: 'Geri' }} />
       <Segmented label="Ne dinlensin" value={src} onChange={setSrc} options={SOURCES} />
       <div className="card road-now">
         {tracks === null ? <p className="muted">Hazırlanıyor…</p> : !track ? (

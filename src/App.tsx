@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Link, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import AddSearch from './components/AddSearch';
 import { AddContext } from './components/add';
 import JobNotice from './components/JobNotice';
 import Icon from './components/Icon';
 import { BarSlot } from './components/ui';
-import { activeTab, MORE, NAV } from './nav';
+import { activeTab, NAV } from './nav';
 import type { ContentType } from './db/types';
 import Archive from './pages/Archive';
 import Calendar from './pages/Calendar';
@@ -13,6 +13,7 @@ import Discover from './pages/Discover';
 import Home from './pages/Home';
 import KnowledgePage from './pages/Knowledge';
 import PostDetail from './pages/PostDetail';
+import Profile from './pages/Profile';
 import RoadMode from './pages/RoadMode';
 import Settings from './pages/Settings';
 import Talks from './pages/Talks';
@@ -74,7 +75,7 @@ export default function App() {
   const area = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   useKeyboardReset();
-  const link = (to: string, cls = '') => ({ to, className: `nav-link${cls}${to === tab ? ' active' : ''}`, 'aria-current': to === tab ? 'page' as const : undefined });
+  const link = (to: string) => ({ to, className: `nav-link${to === tab ? ' active' : ''}`, 'aria-current': to === tab ? 'page' as const : undefined });
   const [adding, setAdding] = useState<{ type?: ContentType } | null>(null);
   return (
     <AddContext.Provider value={(type) => setAdding({ type })}>
@@ -93,7 +94,9 @@ export default function App() {
           <Route path="/arsiv/*" element={<Archive />} />
           <Route path="/bilgi/*" element={<KnowledgePage />} />
           <Route path="/uyelikler/*" element={<Subscriptions />} />
-          <Route path="/ayarlar" element={<Settings />} />
+          <Route path="/profil" element={<Profile />} />
+          <Route path="/ayarlar/:bolum" element={<Settings />} />
+          <Route path="/ayarlar" element={<Navigate to="/profil" replace />} />
           <Route path="/istatistik" element={<Stats />} />
           <Route path="/takvim" element={<Calendar />} />
           <Route path="/yol" element={<RoadMode />} />
@@ -105,8 +108,6 @@ export default function App() {
           {NAV.map((n) => (
             <Link key={n.to} {...link(n.to)}><Icon name={n.icon} size={24} />{n.label}</Link>
           ))}
-          <span className="side-only side-label">Daha fazla</span>
-          {MORE.map((n) => <Link key={n.to} {...link(n.to, ' side-only')}><Icon name={n.icon} size={22} />{n.label}</Link>)}
         </nav>
         <button className="dock-add" onClick={() => setAdding({})} aria-label="Ara ve ekle"><Icon name="search" size={24} /><span>Ara ve ekle</span></button>
       </div>

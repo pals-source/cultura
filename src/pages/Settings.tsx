@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
+import { Navigate, useParams } from 'react-router-dom';
 import { db, requestPersistence } from '../db/db';
 import { counts, downloadBackup, parseBackup, restoreBackup } from '../lib/backup';
 import { formatDate } from '../lib/text';
 import { applyTheme, type Theme } from '../lib/theme';
 import AiCard from '../components/AiCard';
-import { PageHeader, Segmented } from '../components/ui';
+import { PageHeader } from '../components/ui';
 import SyncCard from '../components/SyncCard';
 import { getConfig, syncNow } from '../lib/sync';
 import TmdbCard from '../components/TmdbCard';
@@ -16,8 +17,22 @@ const LABELS: Record<string, string> = {
   watchEvents: 'izleme kaydı', subscriptions: 'üyelik', knowledge: 'bilgi notu',
 };
 
+const back = { to: '/profil', label: 'Geri' };
+
+/** Profil sayfasındaki ayar satırlarının açtığı sayfalar. */
 export default function Settings() {
-  const theme = (useLiveQuery(() => db.settings.get('theme'), [])?.value as Theme | undefined) ?? 'system';
+  const { bolum } = useParams();
+  switch (bolum) {
+    case 'yapay-zeka': return <section className="stack solo"><PageHeader title="Yapay zekâ" back={back} /><AiCard /></section>;
+    case 'senkron': return <section className="stack solo"><PageHeader title="Cihazlar arası senkron" back={back} /><SyncCard /></section>;
+    case 'film-dizi': return <section className="stack solo"><PageHeader title="Film ve dizi bilgisi" back={back} /><TmdbCard /></section>;
+    case 'bildirim': return <section className="stack"><PageHeader title="Bildirimler" back={back} /><ServerCard /><BadgeCard /></section>;
+    case 'yedek': return <Backup />;
+    default: return <Navigate to="/profil" replace />;
+  }
+}
+
+function Backup() {
   const lastBackup = useLiveQuery(() => db.settings.get('lastBackup'), [])?.value as string | undefined;
   const stats = useLiveQuery(async () => ({
     contents: await db.contents.count(), subscriptions: await db.subscriptions.count(), knowledge: await db.knowledge.count(),
@@ -27,11 +42,6 @@ export default function Settings() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { navigator.storage?.persisted?.().then(setPersisted).catch(() => {}); }, []);
-
-  async function setTheme(t: Theme) {
-    await db.settings.put({ key: 'theme', value: t });
-    applyTheme(t);
-  }
 
   async function onFile(file: File | undefined) {
     if (!file) return;
@@ -58,20 +68,7 @@ export default function Settings() {
 
   return (
     <section className="stack">
-      <PageHeader title="Ayarlar" back={{ to: '/', label: 'Bugün' }} />
-
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>Görünüm</h2>
-        <Segmented label="Görünüm" value={theme} onChange={setTheme} options={{ system: 'Sistem', light: 'Açık', dark: 'Koyu' }} />
-      </div>
-
-      <AiCard />
-
-      <SyncCard />
-
-      <TmdbCard />
-
-      <ServerCard />
+      <PageHeader title="Yedek ve veri" back={back} />
 
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Yedekleme</h2>
@@ -87,8 +84,6 @@ export default function Settings() {
         </div>
         {msg && <p className="small" role="status" style={{ color: msg.ok ? 'var(--primary)' : 'var(--danger)' }}>{msg.text}</p>}
       </div>
-
-      <BadgeCard />
 
       <div className="card small">
         <h2 style={{ marginTop: 0 }}>Veri</h2>

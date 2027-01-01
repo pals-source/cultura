@@ -28,7 +28,7 @@ export default function Stats() {
 
   return (
     <section className="stack">
-      <PageHeader title="İstatistik" back={{ to: '/', label: 'Bugün' }} actions={
+      <PageHeader title="İstatistik" back={{ to: '/profil', label: 'Geri' }} actions={
         <select className="pill-select" value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Yıl">
           {years.map((y) => <option key={y}>{y}</option>)}
         </select>} />

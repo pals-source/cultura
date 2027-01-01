@@ -224,7 +224,7 @@ function AskSheet({ c, kind, answers, onClose }: { c: Content; kind: AskKind; an
                 <button className="link" onClick={() => go('copy')} disabled={!question}>Soruyu kopyala</button>
               </div>
               {copied && <p className="small" role="status" style={{ margin: 0 }}>{copied}</p>}
-              <p className="small muted" style={{ margin: 0 }}>Cevabı doğrudan burada görmek için <Link to="/ayarlar" onClick={onClose}>yapay zekâyı aç</Link>. Ücretsiz, bir kez yapılıyor.</p>
+              <p className="small muted" style={{ margin: 0 }}>Cevabı doğrudan burada görmek için <Link to="/ayarlar/yapay-zeka" onClick={onClose}>yapay zekâyı aç</Link>. Ücretsiz, bir kez yapılıyor.</p>
             </>
           )}
           <p className="limit"><Icon name="flag" size={17} /><span>{boundaryNote(c, ctx.boundary)}</span></p>

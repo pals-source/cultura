@@ -43,7 +43,7 @@ export async function setTmdbKey(k: string | null) {
 
 async function tmdb<T>(path: string, params: Record<string, string> = {}, key?: string): Promise<T> {
   const k = key ?? (await getTmdbKey());
-  if (!k) throw new Error('TMDB anahtarı girilmemiş (Ayarlar → Film ve dizi bilgisi).');
+  if (!k) throw new Error('TMDB anahtarı girilmemiş (Profil → Film ve dizi bilgisi).');
   const isV4 = k.startsWith('ey'); // uzun "Read Access Token" (JWT); kısa olan v3 anahtarı
   const q = new URLSearchParams({ language: 'tr-TR', ...params, ...(isV4 ? {} : { api_key: k }) });
   const r = await fetch(`https://api.themoviedb.org/3/${path}?${q}`, {

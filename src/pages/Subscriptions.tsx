@@ -19,7 +19,7 @@ export default function Subscriptions() {
 
   return (
     <section className="stack">
-      <PageHeader title="Üyelikler" back={{ to: '/', label: 'Bugün' }} actions={<IconButton icon="plus" label="Yeni üyelik" onClick={() => setEditing('new')} />} />
+      <PageHeader title="Üyelikler" back={{ to: '/profil', label: 'Geri' }} actions={<IconButton icon="plus" label="Yeni üyelik" onClick={() => setEditing('new')} />} />
       <div className="card">
         <div className="muted small">Aylık toplam (aktif)</div>
         {Object.keys(sum.byCurrency).length === 0 ? (

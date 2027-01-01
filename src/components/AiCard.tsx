@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { saveAiKey, serverStatus } from '../lib/server';
 import { getConfig } from '../lib/sync';
 
@@ -24,7 +25,7 @@ export default function AiCard() {
         <div className="spread"><span>Açık. Özetler ve açıklamalar uygulamanın içinde gelir.</span>
           <button className="btn danger" disabled={busy} onClick={() => window.confirm('Yapay zekâ bütün cihazlarında kapatılsın mı?') && save(null)}>Kapat</button></div>
       ) : !st.ok ? <p className="muted">Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.</p>
-        : !synced ? <p className="muted">Önce aşağıdan cihazlar arası senkronu bağla.</p> : (
+        : !synced ? <p className="muted">Önce <Link to="/ayarlar/senkron">cihazlar arası senkronu</Link> bağla.</p> : (
           <>
             <p className="muted">Özet, açıklama ve ekran görüntüsünden öneri bulma için Google'ın ücretsiz Gemini anahtarı gerekiyor. Kart istemez, bir cihazda girmen yeter.</p>
             <a className="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">1. Google'dan ücretsiz anahtar al</a>
