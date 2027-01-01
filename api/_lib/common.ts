@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createECDH, createHash, randomBytes } from 'node:crypto';
-import { get, put } from '@vercel/blob';
+import { del, get, put } from '@vercel/blob';
 
 export const ALLOWED_ORIGINS = ['https://pals-source.github.io', 'http://localhost:4173', 'http://localhost:5173'];
 
@@ -112,3 +112,17 @@ export function unseal(box?: string) {
     return Buffer.concat([d.update(enc), d.final()]).toString('utf8');
   } catch { return ''; }
 }
+
+/* Hazırlanan cevaplar: uygulama kapanırsa geri dönünce buradan alınır, alınınca silinir. Şifreli durur. */
+export interface JobResult { answer?: string; model?: string; error?: string }
+export const validJob = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id);
+const jobPath = (id: string) => `cultura/jobs/${id}.txt`;
+export async function writeJob(id: string, r: JobResult) {
+  await put(jobPath(id), seal(JSON.stringify(r)), { access: 'private', allowOverwrite: true, addRandomSuffix: false, contentType: 'text/plain' });
+}
+export async function readJob(id: string): Promise<JobResult | null> {
+  const r = await get(jobPath(id), { access: 'private', useCache: false });
+  if (!r || r.statusCode !== 200) return null;
+  return JSON.parse(unseal(await new Response(r.stream).text()) || 'null') as JobResult | null;
+}
+export const dropJob = (id: string) => del(jobPath(id));

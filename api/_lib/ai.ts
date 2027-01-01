@@ -23,7 +23,7 @@ export async function gemini(key: string, o: { system: string; prompt: string; i
   let last = new AiError('AI cevap veremedi.');
   for (const model of o.models ?? MODELS()) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST',
+      method: 'POST', signal: AbortSignal.timeout(o.search ? 90000 : 45000),
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: o.system }] },
@@ -32,7 +32,8 @@ export async function gemini(key: string, o: { system: string; prompt: string; i
         generationConfig: { temperature: 0.4, maxOutputTokens: 16384 },
         ...(o.search ? { tools: [{ google_search: {} }] } : {}),
       }),
-    });
+    }).catch(() => null);
+    if (!r) { last = new AiError('AI zamanında cevap vermedi. Biraz sonra yeniden dene.', 504); continue; }
     const j = (await r.json().catch(() => ({}))) as GeminiRes;
     if (r.ok) {
       const c = j.candidates?.[0];
@@ -44,6 +45,76 @@ export async function gemini(key: string, o: { system: string; prompt: string; i
     if (r.status === 401 || r.status === 403 || (r.status === 400 && /api key/i.test(j.error?.message ?? ''))) throw new AiError('Gemini anahtarı geçersiz. Ayarlar → Yapay zekâ bölümünden yeniden gir.', 400);
     last = r.status === 429 ? new AiError('Günlük ücretsiz AI kotası doldu, yarın tekrar dene.', 429) : new AiError(`AI hatası: ${j.error?.message ?? r.status}`);
     if (![404, 429, 500, 503].includes(r.status)) break;
+  }
+  throw last;
+}
+
+/** Düşünme payı cevabı geciktirir; kaynak metin soruyla geldiği için düşük tutulur. 2.5 bu ayarı başka adla alır. */
+const thinking = (model: string) => (/2\.5/.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' });
+
+export interface StreamOptions { system: string; prompt: string; models?: string[]; firstMs?: number; stallMs?: number; totalMs?: number }
+
+/** Cevabı yazıldıkça verir. Cevap vermeye başlamayan ya da yarıda duran model bırakılıp sıradakine geçilir; onReset o ana kadarkini siler. */
+export async function geminiStream(key: string, o: StreamOptions, onText: (t: string) => void, onReset: () => void): Promise<{ answer: string; model: string }> {
+  const { firstMs = 15000, stallMs = 20000, totalMs = 110000 } = o;
+  const end = Date.now() + totalMs;
+  let last = new AiError('AI cevap veremedi.');
+  const queue = (o.models ?? MODELS()).map((model) => ({ model, think: true }));
+  for (let step = queue.shift(); step; step = queue.shift()) {
+    const { model, think } = step;
+    const left = end - Date.now();
+    if (left < 3000) break;
+    const stop = new AbortController();
+    let timer = setTimeout(() => stop.abort(), Math.min(firstMs, left));
+    let answer = '';
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
+        method: 'POST', signal: stop.signal,
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: o.system }] },
+          contents: [{ role: 'user', parts: [{ text: o.prompt }] }],
+          generationConfig: { temperature: 0.4, maxOutputTokens: 16384, ...(think ? { thinkingConfig: thinking(model) } : {}) },
+        }),
+      });
+      if (!r.ok || !r.body) {
+        const msg = ((await r.json().catch(() => ({}))) as GeminiRes).error?.message ?? String(r.status);
+        if (r.status === 400 && think && /think/i.test(msg)) { queue.unshift({ model, think: false }); continue; }
+        if (r.status === 401 || r.status === 403 || (r.status === 400 && /api key/i.test(msg))) throw new AiError('Gemini anahtarı geçersiz. Ayarlar → Yapay zekâ bölümünden yeniden gir.', 400);
+        last = r.status === 429 ? new AiError('Günlük ücretsiz AI kotası doldu, yarın tekrar dene.', 429) : new AiError(`AI hatası: ${msg}`);
+        if (![404, 429, 500, 503].includes(r.status)) throw last;
+        continue;
+      }
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '', finished = false;
+      const line = (l: string) => {
+        if (!l.startsWith('data:')) return;
+        const c = (JSON.parse(l.slice(5)) as GeminiRes & { candidates?: { finishReason?: string }[] }).candidates?.[0];
+        const t = (c?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
+        if (c?.finishReason) finished = true;
+        if (!t) return;
+        answer += t;
+        onText(t);
+      };
+      for (;;) {
+        const { value, done } = await reader.read();
+        buf += done ? dec.decode() + '\n' : dec.decode(value, { stream: true });
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop()!;
+        const before = answer.length;
+        lines.forEach(line);
+        if (done) break;
+        if (answer.length > before) { clearTimeout(timer); timer = setTimeout(() => stop.abort(), Math.min(stallMs, Math.max(1, end - Date.now()))); }
+      }
+      if (answer.trim() && finished) return { answer: answer.trim(), model };
+      last = new AiError('AI cevabı yarıda kaldı.');
+    } catch (e) {
+      if (e instanceof AiError) throw e;
+      last = new AiError('AI zamanında cevap vermedi. Biraz sonra yeniden dene.', 504);
+    } finally { clearTimeout(timer); stop.abort(); }
+    console.warn('ai', model, last.message);
+    if (answer) onReset();
   }
   throw last;
 }
