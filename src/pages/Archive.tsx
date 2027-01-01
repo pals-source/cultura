@@ -31,12 +31,14 @@ function writePref(k: string, v: unknown) {
 
 function ArchiveList() {
   const add = useAdd();
-  const wanted = new URLSearchParams(useLocation().search).get('durum');
-  const [q, setQ] = useState(() => readPref('a.q', ''));
-  const [type, setType] = useState<ContentType | ''>(() => readPref('a.type', ''));
-  const [status, setStatus] = useState<Filter>(() => (wanted === 'planned' ? 'planned' : readPref('a.status', '')));
-  const [format, setFormat] = useState<BookFormat | ''>(() => readPref('a.format', ''));
-  const [col, setCol] = useState<string>(() => readPref('a.col', ''));
+  const params = new URLSearchParams(useLocation().search);
+  const wanted = params.get('durum');
+  const list = params.get('liste');
+  const [q, setQ] = useState(() => (list ? '' : readPref('a.q', '')));
+  const [type, setType] = useState<ContentType | ''>(() => (list ? '' : readPref('a.type', '')));
+  const [status, setStatus] = useState<Filter>(() => (wanted === 'planned' ? 'planned' : list ? '' : readPref('a.status', '')));
+  const [format, setFormat] = useState<BookFormat | ''>(() => (list ? '' : readPref('a.format', '')));
+  const [col, setCol] = useState<string>(() => list ?? readPref('a.col', ''));
   const [managing, setManaging] = useState(false);
   const collections = useLiveQuery(() => db.collections.orderBy('name').toArray(), []) ?? [];
   const colItems = useLiveQuery(() => db.collectionItems.where('collectionId').equals(col || '-').toArray(), [col]);

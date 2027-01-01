@@ -5,16 +5,19 @@ const BRIDGE = () => env('GONDER_URL') || 'https://lqryuqzzenbnadzltjgv.supabase
 const HINT = ' Ekran görüntüsünü ekleyerek devam edebilirsin.';
 
 export interface IgPost { caption: string; images: string[]; videos: string[]; cover?: string }
-/** Kaydet'teki gönderiler ve içlerinde geçen yapımlar (yalnızca okunur). */
-export async function readSaved(token: string): Promise<unknown[]> {
+async function kaydet<T>(token: string, body: object): Promise<T> {
   const r = await fetch(BRIDGE(), {
-    method: 'POST', signal: AbortSignal.timeout(20000),
-    headers: { 'Content-Type': 'application/json', 'x-cultura-token': token }, body: JSON.stringify({ action: 'kayitlar' }),
+    method: 'POST', signal: AbortSignal.timeout(40000),
+    headers: { 'Content-Type': 'application/json', 'x-cultura-token': token }, body: JSON.stringify(body),
   });
-  const j = (await r.json().catch(() => null)) as { posts?: unknown[] } | null;
-  if (!r.ok || !Array.isArray(j?.posts)) throw new Error(`kayıtlar ${r.status}`);
-  return j.posts;
+  const j = (await r.json().catch(() => null)) as T | null;
+  if (!r.ok || !j) throw new Error(`kaydet ${r.status}`);
+  return j;
 }
+/** Kaydet'teki gönderiler ve içlerinde geçen yapımlar. */
+export const readSaved = async (token: string) => (await kaydet<{ posts: unknown[] }>(token, { action: 'kayitlar' })).posts;
+/** Burada incelenmiş gönderileri Kaydet'e hazır kayıt olarak ekler. */
+export const addSaved = (token: string, posts: unknown[]) => kaydet<{ ok: boolean }>(token, { action: 'ekle', posts });
 
 /** Gönderinin açıklamasını ve görsel adreslerini Kaydet'in sunucusundan ister. */
 export async function readInstagram(url: string, token: string): Promise<IgPost> {
@@ -47,7 +50,7 @@ async function download(u: string, max: number) {
 /** Listede gösterilecek kapak. Instagram'ın adresleri birkaç günde geçersizleştiği için görüntünün kendisi verilir. */
 export async function instagramCover(post: IgPost): Promise<JobResult['cover']> {
   if (!post.cover) return undefined;
-  try { const d = await download(post.cover, 1_500_000); return { mime: d.mime, data: d.data.toString('base64') }; } catch { return undefined; }
+  try { const d = await download(post.cover, 3_000_000); return { mime: d.mime, data: d.data.toString('base64') }; } catch { return undefined; }
 }
 
 /** Görselleri istek içine koyar, videoları Gemini'ye yükler. Alınamayan parça atlanır. */
@@ -58,8 +61,11 @@ export async function instagramMedia(key: string, post: IgPost): Promise<MediaPa
       return uploadMedia(key, d.data, d.mime.startsWith('video/') ? d.mime : 'video/mp4');
     }),
     ...post.images.slice(0, 12).map(async (v): Promise<MediaPart> => {
-      const d = await download(v, 1_000_000);
-      return { inlineData: { mimeType: /^image\/(jpeg|png|webp|heic)$/.test(d.mime) ? d.mime : 'image/jpeg', data: d.data.toString('base64') } };
+      const d = await download(v, 15_000_000);
+      const mimeType = /^image\/(jpeg|png|webp|heic)$/.test(d.mime) ? d.mime : 'image/jpeg';
+      // İstek toplamda 20 MB ile sınırlı; büyük görseller ayrıca yüklenir
+      if (d.data.length > 1_000_000) return uploadMedia(key, d.data, mimeType);
+      return { inlineData: { mimeType, data: d.data.toString('base64') } };
     }),
   ]);
   got.forEach((g) => { if (g.status === 'rejected') console.warn('instagram medya', (g.reason as Error).message); });

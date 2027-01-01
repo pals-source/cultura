@@ -16,6 +16,16 @@ export async function toggleItem(collectionId: string, contentId: string, on: bo
   else await db.collectionItems.delete(id);
 }
 
+/** Gönderiden oluşan listenin kimliği; aynı gönderi ikinci kez eklenince aynı liste güncellenir. */
+export const listId = (postId: string) => `post:${postId}`;
+export async function saveList(id: string, name: string, contentIds: string[]) {
+  await db.transaction('rw', db.collections, db.collectionItems, async () => {
+    const t = now();
+    if (!(await db.collections.get(id))) await db.collections.add({ id, name, createdAt: t, updatedAt: t });
+    await db.collectionItems.bulkPut([...new Set(contentIds)].map((contentId) => ({ id: `${id}:${contentId}`, collectionId: id, contentId, addedAt: t })));
+  });
+}
+
 /** İçerik sayfasındaki koleksiyon seçici. */
 export function CollectionPicker({ contentId }: { contentId: string }) {
   const cols = useLiveQuery(() => db.collections.orderBy('name').toArray(), []) ?? [];

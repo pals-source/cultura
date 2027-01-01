@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { listId, saveList } from '../components/Collections';
 import Icon from '../components/Icon';
 import { findOwned, SuggestionSheet, useResolved } from '../components/Suggest';
 import { confirmDelete, IconButton, More, PageHeader } from '../components/ui';
@@ -18,6 +19,7 @@ export default function PostDetail() {
   const nav = useNavigate();
   const p = useLiveQuery(async () => (await db.posts.get(id)) ?? null, [id]);
   const scan = useLiveQuery(() => getScan(id), [id]);
+  const list = useLiveQuery(() => db.collections.get(listId(id)), [id]);
   const contents = useLiveQuery(() => db.contents.toArray(), []);
   const items = useResolved(p?.items ?? [], true);
   const [open, setOpen] = useState<Suggestion | null>(null);
@@ -34,7 +36,13 @@ export default function PostDetail() {
   async function addAll() {
     setErr('');
     const failed: string[] = [];
-    for (let i = 0; i < missing.length; i++) { setLeft(missing.length - i); try { await addPlanned(missing[i]); } catch { failed.push(missing[i].title); } }
+    const ids: string[] = [];
+    for (let i = 0; i < items.length; i++) {
+      setLeft(items.length - i);
+      const owned = findOwned(contents, items[i]);
+      try { ids.push(owned ? owned.id : await addPlanned(items[i])); } catch { failed.push(items[i].title); }
+    }
+    if (ids.length) await saveList(listId(p!.id), postTitle(p!), ids);
     setLeft(0);
     if (failed.length) setErr(`Eklenemedi: ${failed.join(', ')}. Yeniden dene.`);
   }
@@ -73,10 +81,13 @@ export default function PostDetail() {
         <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { shots([...(e.target.files ?? [])]); e.target.value = ''; }} />
 
         {p.summary && <div className="card"><h3>Özet</h3><More text={p.summary} lines={6} /></div>}
-        {p.items && (
+        {p.items && !(p.summary && !p.items.length && (p.source === 'podcast' || p.source === 'youtube')) && (
           <section>
             <div className="section-head"><h2>{p.items.length ? `${p.items.length} öneri` : 'Öneri bulunamadı'}</h2>
-              {missing.length > 1 && <button className="link" disabled={left > 0} onClick={addAll}>{left ? `${left} kaldı…` : 'Hepsini ekle'}</button>}</div>
+              </div>
+            {items.length > 1 && (list && !missing.length && !left
+              ? <Link className="btn block" style={{ marginBottom: 12 }} to={`/arsiv?liste=${encodeURIComponent(list.id)}`}><Icon name="library" size={20} />Arşivdeki listeyi aç</Link>
+              : <button className="btn primary block" style={{ marginBottom: 12 }} disabled={left > 0 || !contents} onClick={addAll}><Icon name="plus" size={20} />{left ? `Ekleniyor, ${left} kaldı…` : 'Liste olarak ekle'}</button>)}
             {err && <p className="error" role="alert">{err}</p>}
             {!p.items.length && <p className="muted" style={{ marginTop: 0 }}>İçinde film, dizi ya da kitap adı bulamadım.</p>}
             <div className="hits" style={{ marginTop: 0 }}>

@@ -1,7 +1,7 @@
 import { db, flushTombstones, newId, now } from '../db/db';
 import type { Post, PostItem, PostSource } from '../db/types';
 import { cleanUrl, expandPost, fromPostAI, isInstagram, parsePost, readImage, UNREADABLE, urlOf, youtubeOf, type PostResult } from './post';
-import { fetchJob, fetchSaved, forgetJob, Offline, readPost, startVideo, type JobAnswer } from './server';
+import { fetchJob, fetchSaved, forgetJob, Offline, readPost, sendSaved, startVideo, type JobAnswer } from './server';
 import { getSyncState } from './sync';
 import { normalize } from './text';
 
@@ -85,7 +85,7 @@ async function finish(id: string, scan: Scan, o: { result?: PostResult; thumb?: 
   if (!post || o.result) await db.local.delete(KEY + id); else await put(id, { at: scan.at, error: o.error });
   if (post && o.result) {
     const { title, summary, items } = o.result;
-    await db.posts.update(id, { title: post.title ?? title, summary, items, thumb: post.thumb ?? o.thumb, updatedAt: now() });
+    await db.posts.update(id, { title: post.title ?? title, summary, items, thumb: post.thumb ?? o.thumb, scannedAt: now(), updatedAt: now() });
   }
   if (scan.job) void forgetJob(scan.job);
 }
@@ -180,27 +180,60 @@ export function fromSaved(rows: unknown[]): Post[] {
       const tmdb = type !== 'book' && String(w.ext_id ?? '').match(type === 'film' ? /^tmdb:movie:(\d+)$/ : /^tmdb:tv:(\d+)$/)?.[1];
       return [{ type, title, creator: str(w.creator), year: year || undefined, why: str(w.note), tmdbId: tmdb ? Number(tmdb) : undefined, poster: web(w.poster) }];
     });
-    if (!id || !at || !items.length) return [];
     const url = web(r.source_url);
+    // Yapım geçmeyen kayıtlardan yalnızca özeti olan podcast ve videolar alınır
+    const talk = ['youtube', 'podcast'].includes(sourceOf(url)) && !!str(r.summary);
+    if (!id || !at || !(items.length || talk)) return [];
     const iso = new Date(at).toISOString();
     return [{ id: `kaydet:${id}`, source: sourceOf(url), url, title: str(r.title, 160) ?? (url ? undefined : 'Kaydet’e elle eklediklerin'), thumb: web(r.thumbnail) ?? youtubeThumb(url), summary: str(r.summary, 3000), items, createdAt: iso, updatedAt: iso }];
   });
 }
 
+const content = (p: Post) => JSON.stringify([p.title, p.summary, p.thumb, p.url, p.items]);
+const origin = (p: Post) => p.id.slice('kaydet:'.length);
 let tried = 0;
 /** Kaydet'teki yeni gönderileri ekler. Burada silinen ya da daha önce alınan gönderi yeniden gelmez. */
 export async function importSaved() {
-  if (getSyncState().status !== 'ok' || Date.now() - tried < 10 * 60_000) return;
-  const last = (await db.local.get('kaydet'))?.value as { at: number; seen: string[] } | undefined;
-  if (last && Date.now() - last.at < 6 * 3600_000) return;
+  if (getSyncState().status !== 'ok' || Date.now() - tried < 2 * 60_000) return;
   tried = Date.now();
+  const last = (await db.local.get('kaydet'))?.value as { at: number; seen: string[] } | undefined;
   const all = fromSaved((await fetchSaved()).posts);
   await flushTombstones();
   const seen = new Set(last?.seen);
-  const [have, gone] = await Promise.all([db.posts.toArray(), db.tombstones.bulkGet(all.map((p) => `posts:${p.id}`))]);
+  const [have, gone] = await Promise.all([db.posts.toArray(), Promise.all(all.map(async (p) => (await db.tombstones.bulkGet([`posts:${p.id}`, `posts:${origin(p)}`])).some(Boolean)))]);
   const urls = new Set(have.filter((p) => p.url && p.items).map((p) => cleanUrl(p.url!)));
-  const ids = new Set(have.map((p) => p.id));
-  const fresh = all.filter((p, i) => !seen.has(p.id) && !ids.has(p.id) && !gone[i] && !(p.url && urls.has(cleanUrl(p.url))));
+  const mine = new Map(have.map((p) => [p.id, p]));
+  const fresh = all.filter((p, i) => {
+    const old = mine.get(p.id);
+    // Kaydet yapımları ve kapakları sonradan tamamlar; burada değiştirilmemiş gönderi güncellenir
+    if (old) return old.updatedAt === old.createdAt && content(old) !== content(p);
+    // Buradan gönderilmiş olan geri alınmaz
+    return !seen.has(p.id) && !mine.has(origin(p)) && !gone[i] && !(p.url && urls.has(cleanUrl(p.url)));
+  });
   if (fresh.length) await db.posts.bulkPut(fresh);
   await db.local.put({ key: 'kaydet', value: { at: Date.now(), seen: all.map((p) => p.id) } });
+}
+
+/** Burada incelenen ve Kaydet'e henüz gitmemiş gönderiler. Kaydet'ten gelenler geri gönderilmez. */
+export const unsent = (posts: Post[]) => posts.filter((p) => !p.id.startsWith('kaydet:') && !!p.url && !!p.items
+  && (p.items.length > 0 || (!!p.summary && p.source === 'youtube')) && (!p.sentAt || (p.scannedAt ?? '') > p.sentAt));
+
+let failed = 0;
+async function sendPosts() {
+  if (getSyncState().status !== 'ok' || Date.now() - failed < 2 * 60_000) return;
+  const list = unsent(await db.posts.toArray()).slice(0, 10);
+  if (!list.length) return;
+  const at = now();
+  try {
+    await sendSaved(list.map((p) => ({ id: p.id, url: p.url, title: postTitle(p), summary: p.summary, thumb: p.thumb, source: p.source, createdAt: p.createdAt, items: p.items, again: !!p.sentAt })));
+  } catch (e) { failed = Date.now(); throw e; }
+  for (const p of list) await db.posts.update(p.id, { sentAt: at });
+}
+
+let busy = false;
+/** Kaydet ile iki yönlü eşitleme: önce buradakiler gider, sonra oradakiler gelir. */
+export async function syncSaved() {
+  if (busy) return;
+  busy = true;
+  try { await sendPosts().catch(() => {}); await importSaved(); } catch { /* sonraki açılışta yeniden denenir */ } finally { busy = false; }
 }

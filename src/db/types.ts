@@ -140,6 +140,9 @@ export interface Post {
   thumb?: string;
   summary?: string;
   items?: PostItem[];
+  /** Son inceleme ve Kaydet'e son gönderim; ilki yeniyse yeniden gönderilir */
+  scannedAt?: string;
+  sentAt?: string;
   createdAt: string;
   updatedAt: string;
 }
