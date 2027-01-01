@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapDetail, mapSearch } from './tmdb';
+import { mapDetail, mapSearch, mapStreams } from './tmdb';
 
 describe('TMDB', () => {
   it('arama sonuçlarını çevirir', () => {
@@ -21,6 +21,24 @@ describe('TMDB', () => {
     }, 'tv');
     expect(d).toMatchObject({ creator: 'Burak Aksak', cast: 'A, B', duration: 45, providers: ['Netflix', 'puhutv'], tmdbId: 'tv/3' });
     expect(d.seasons).toEqual([{ season: 1, episodes: 34 }, { season: 2, episodes: 37 }]);
+  });
+  it('platform logoları: TR, türevler tek platform sayılır', () => {
+    const r = mapStreams({ results: {
+      TR: {
+        flatrate: [
+          { provider_name: 'HBO Max Amazon Channel', logo_path: '/hc.jpg', display_priority: 1 },
+          { provider_name: 'HBO Max', logo_path: '/h.jpg', display_priority: 9 },
+          { provider_name: 'Amazon Prime Video', logo_path: '/p.jpg', display_priority: 2 },
+        ],
+        ads: [{ provider_name: 'Amazon Prime Video with Ads', logo_path: '/pa.jpg' }, { provider_name: 'Logosuz', logo_path: null }],
+      },
+      US: { flatrate: [{ provider_name: 'Hulu', logo_path: '/u.jpg' }] },
+    } });
+    expect(r).toEqual([
+      { name: 'Amazon Prime Video', logo: 'https://image.tmdb.org/t/p/w92/p.jpg' },
+      { name: 'HBO Max', logo: 'https://image.tmdb.org/t/p/w92/h.jpg' },
+    ]);
+    expect(mapStreams({ results: {} })).toEqual([]);
   });
   it('film: yönetmen ve belgesel tespiti', () => {
     const d = mapDetail({ id: 9, title: 'X', runtime: 90, genres: [{ id: 99, name: 'Belgesel' }], credits: { crew: [{ name: 'Y', job: 'Director' }, { name: 'Z', job: 'Writer' }] } }, 'movie');

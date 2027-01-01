@@ -1,7 +1,7 @@
 import { db } from '../db/db';
 import type { Content } from '../db/types';
 import { normalize } from './text';
-import { getCredits, getMediaExtras, getSeason, type CastMember, type EpisodeInfo, type MediaHit } from './tmdb';
+import { getCredits, getMediaExtras, getSeason, getStreams, type CastMember, type EpisodeInfo, type MediaHit, type StreamProvider } from './tmdb';
 
 /* İçerik sayfasının ek bilgisi: konu özeti, arka plan görseli, benzerleri. Cihazda önbelleklenir, senkrona girmez. */
 
@@ -90,4 +90,18 @@ export async function getCast(c: Content): Promise<CastMember[]> {
     await db.local.put({ key, value: { at: Date.now(), cast } });
     return cast;
   } catch { return hit?.cast ?? []; }
+}
+
+/** Türkiye'de yayınlandığı platformlar ve logoları. Platformlar değiştiği için üç günde bir yenilenir. */
+export async function getPlatforms(tmdbId: string | undefined): Promise<StreamProvider[]> {
+  const m = tmdbId?.match(/^(tv|movie)\/(\d+)$/);
+  if (!m) return [];
+  const key = `streams:${m[0]}`;
+  const hit = (await db.local.get(key))?.value as { at: number; items: StreamProvider[] } | undefined;
+  if (hit && Date.now() - hit.at < 3 * 864e5) return hit.items;
+  try {
+    const items = await getStreams(m[1] as 'movie' | 'tv', Number(m[2]));
+    await db.local.put({ key, value: { at: Date.now(), items } });
+    return items;
+  } catch { return hit?.items ?? []; }
 }

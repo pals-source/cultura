@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAdd } from '../components/add';
 import Icon from '../components/Icon';
+import Platforms from '../components/Platforms';
 import { useDueCount } from '../components/Review';
 import { SuggestionSheet } from '../components/Suggest';
 import { useSyncState } from '../components/SyncCard';
@@ -139,6 +140,7 @@ function NowCard({ c, episodes, watched, newEp, pages }: { c: Content; episodes:
         <span className="now-title">{t.main}</span>
         {t.sub && <span className="tile-sub thin">{t.sub}</span>}
         <span className="tile-sub">{where}</span>
+        {c.type !== 'book' && c.type !== 'article' && <Platforms tmdbId={c.externalIds?.tmdb} fallback={c.platform} />}
         {newEp && next && epLabel(next) === newEp && <span><span className="badge new" style={{ marginTop: 6 }}>Yeni bölüm</span></span>}
         <Progress value={c.progress} />
         {next && aired ? <span><button className="btn mini" onClick={(e) => { e.preventDefault(); watchEpisode(c.id, next.id, c.duration); }}><Icon name="check" size={16} />İzledim</button></span>
