@@ -1,13 +1,10 @@
 import { waitUntil } from '@vercel/functions';
-import { aiKey, AiError, gemini, geminiStream, MODELS, type AiImage } from './_lib/ai.js';
+import { aiKey, AiError, gemini, geminiStream, MODELS, VISION, type AiImage } from './_lib/ai.js';
 import { authorize, cors, dropJob, json, readJob, validJob, writeJob, type JobResult } from './_lib/common.js';
 
 const SYSTEM = 'Sen Türkçe konuşan, kitap, film, dizi ve genel kültür konusunda bilgili bir asistansın. ' +
   'Kullanıcının belirttiği spoiler sınırına kesinlikle uy. Bilmediğin olay örgüsü ayrıntılarını uydurma; emin değilsen açıkça söyle. ' +
   'Soru ayrıntı istiyorsa ayrıntılı, istemiyorsa kısa cevap ver; net ve düzenli yaz. Düz metin yaz, Markdown işareti kullanma. Mümkünse kaynak belirt.';
-
-/** Görüntüdeki yazıyı okumak için hızlı ve günlük hakkı yüksek model yeter; öteki modeller yedektir. */
-const VISION = () => [...new Set(['gemini-3.5-flash-lite', ...MODELS()])];
 
 export function OPTIONS(req: Request) {
   return new Response(null, { status: 204, headers: cors(req) });

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { geminiVideo } from './ai';
+import { instagramMedia, instagramUrl, readInstagram } from './instagram';
 
 type Body = { contents: { parts: Record<string, unknown>[] }[] };
 let calls: { model: string; part: Record<string, unknown> }[] = [];
@@ -39,4 +40,24 @@ it('gizli videoyu anahtar hatası sanmaz', async () => {
   await expect(run(['a', 'b'])).rejects.toThrow('Video açılamadı');
   reply = () => fail(400, 'API key not valid');
   await expect(run(['a'])).rejects.toThrow('anahtarı geçersiz');
+});
+it('Instagram bağlantısını tanır', () => {
+  expect(instagramUrl('https://www.instagram.com/p/DhpZVDlkTmW/?img_index=2&dmpr=x')).toBe('https://www.instagram.com/p/DhpZVDlkTmW/');
+  expect(instagramUrl('https://instagram.com/birisi/reels/DhpZVDlkTmW')).toBe('https://www.instagram.com/reel/DhpZVDlkTmW/');
+  for (const u of ['https://www.instagram.com/birisi/', 'https://www.instagram.com/share/reel/BAbcdefgh12/', 'https://instagram.com.evil.io/p/DhpZVDlkTmW/', 'metin']) expect(instagramUrl(u)).toBeNull();
+});
+it('gönderinin yalnızca Instagram sunucusundaki görsellerini alır', async () => {
+  const seen: string[] = [];
+  vi.stubGlobal('fetch', async (u: string) => {
+    seen.push(u);
+    if (u.includes('cultura-gonder')) return Response.json({ caption: 'a', videos: [], images: ['https://scontent.cdninstagram.com/1.jpg', 'https://169.254.169.254/x', 'https://scontent.cdninstagram.com/yok.jpg'] });
+    return u.includes('yok') ? new Response('', { status: 404 }) : new Response('resim', { headers: { 'content-type': 'image/jpeg' } });
+  });
+  const post = await readInstagram('https://www.instagram.com/p/DhpZVDlkTmW/', 't');
+  expect(await instagramMedia('k', post)).toEqual([{ inlineData: { mimeType: 'image/jpeg', data: Buffer.from('resim').toString('base64') } }]);
+  expect(seen.some((u) => u.includes('169.254'))).toBe(false);
+});
+it('okunamayan gönderide ekran görüntüsüne yönlendirir', async () => {
+  vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
+  await expect(readInstagram('https://www.instagram.com/p/DhpZVDlkTmW/', 't')).rejects.toThrow('Ekran görüntüsünü');
 });

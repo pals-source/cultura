@@ -102,7 +102,7 @@ export function isInstagram(text: string) {
   try { return /(^|\.)(instagram\.com|instagr\.am)$/.test(new URL(urlOf(text) ?? '').hostname); } catch { return false; }
 }
 
-/* ---------- YouTube videosu: sunucuda incelenir, sayfa kapansa da sürer ---------- */
+/* ---------- YouTube videosu ve Instagram gönderisi: sunucuda incelenir, sayfa kapansa da sürer ---------- */
 export interface Scan { status: 'running' | 'done' | 'error'; text: string; job?: string; at: number; result?: PostResult; error?: string }
 const KEY = 'postScan';
 const GIVE_UP = 300_000;
@@ -115,7 +115,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function startScan(text: string) {
   const job = newId();
   await saveScan({ status: 'running', text, job, at: Date.now() });
-  try { await startVideo(job, youtubeOf(text)!); } catch (e) {
+  try { await startVideo(job, youtubeOf(text) ?? urlOf(text)!); } catch (e) {
     // Yanıt yolda kaybolduysa iş sunucuda sürüyor olabilir
     if (!(e instanceof Offline)) return finish(job, { error: (e as Error).message });
   }
