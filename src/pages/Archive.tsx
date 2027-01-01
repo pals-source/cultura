@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { useAdd } from '../components/add';
 import Icon from '../components/Icon';
+import { ArchiveSwitch } from '../components/Talk';
 import { ManageCollections } from '../components/Collections';
 import { Chips, IconButton, PageHeader, Tile } from '../components/ui';
 import { db } from '../db/db';
@@ -77,6 +78,7 @@ function ArchiveList() {
   return (
     <>
       <PageHeader title="Arşiv" actions={<IconButton icon="plus" label="Yeni içerik ekle" onClick={() => add(type || undefined)} />} />
+      <ArchiveSwitch value="icerik" />
       {!none && <>
         <label className="searchfield" style={{ marginBottom: 14 }}><Icon name="search" size={19} />
           <input type="search" placeholder="Arşivinde ara" value={q} onChange={(e) => upd('a.q', setQ)(e.target.value)} aria-label="Arşivinde ara" /></label>

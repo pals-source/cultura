@@ -57,7 +57,6 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .nav-link.active { color: var(--primary); background: var(--fill); font-weight: 600; }
 .nav-link { position: relative; min-width: 0; }
 .nav-link:active { transform: scale(.94); }
-.nav-badge { position: absolute; top: 4px; left: calc(50% + 5px); min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: var(--primary); color: var(--primary-text); font-size: .6875rem; font-weight: 700; line-height: 17px; text-align: center; }
 .dock-add { width: 60px; height: 60px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; color: var(--text); padding: 0; transition: transform .15s; }
 .dock-add:active { transform: scale(.92); }
 .dock-add span { display: none; }
@@ -358,7 +357,6 @@ details summary { cursor: pointer; }
   .nav-link .icon { color: var(--primary); }
   .nav-link:hover { background: var(--fill); }
   .nav-link.active { color: var(--text); background: var(--fill-2); }
-  .nav-badge { position: static; margin-left: auto; }
   .dock-add { order: -1; width: auto; height: 42px; border-radius: 12px; display: flex; align-items: center; gap: 9px; padding: 0 12px; margin: 0 0 14px; background: var(--fill); color: var(--muted); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; flex: none; }
   .brand { order: -2; }
   .dock-add span { display: inline; }

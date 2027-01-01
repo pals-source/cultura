@@ -1,22 +1,18 @@
-import { useLiveQuery } from 'dexie-react-hooks';
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import type { Post, TalkDetail } from '../db/types';
 import { postTitle, type Scan } from '../lib/posts';
-import { freshEpisodes, getFollows } from '../lib/follows';
 import { chapterUrl, formatMinutes } from '../lib/talks';
 import Icon from './Icon';
-import { usePosts } from './Works';
+import { Segmented } from './ui';
 
 export const TALKS = '/ozetler';
 export const TALKS_LABEL = 'Özetler';
 
-/** Sekmedeki sayı: özetlenmeyi bekleyen yeni bölümler. */
-export function FreshBadge() {
-  const posts = usePosts();
-  const follows = useLiveQuery(getFollows, []);
-  const n = useMemo(() => freshEpisodes(follows, posts).length, [follows, posts]);
-  return n ? <span className="nav-badge" aria-label={`${n} yeni bölüm`}>{n}</span> : null;
+/** Arşiv'in iki yüzü: eklenen içerikler ve YouTube/podcast özetleri. */
+export function ArchiveSwitch({ value }: { value: 'icerik' | 'ozet' }) {
+  const nav = useNavigate();
+  return <Segmented label="Arşiv bölümü" value={value} options={{ icerik: 'İçerikler', ozet: TALKS_LABEL }} onChange={(v) => { if (v !== value) nav(v === 'ozet' ? TALKS : '/arsiv', { replace: true }); }} />;
 }
 
 /** Kare kapak; YouTube'un geniş kapağı ortalanır. */
