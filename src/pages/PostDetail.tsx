@@ -11,10 +11,12 @@ import { MAX_SHOTS } from '../lib/post';
 import { cancelScan, deletePost, getScan, postTitle, removeItem, SOURCES, startScan } from '../lib/posts';
 import { formatDate, today } from '../lib/text';
 import type { Suggestion } from '../lib/trends';
+import { TalkSections, TALKS, TALKS_LABEL } from '../components/Talk';
+import { formatMinutes, isTalk, openLabel } from '../lib/talks';
 import { Thumb } from './Suggestions';
 
 /** Gönderinin özeti ve içindeki öneriler. */
-export default function PostDetail() {
+export default function PostDetail({ talk }: { talk?: boolean }) {
   const id = useParams().id!;
   const nav = useNavigate();
   const p = useLiveQuery(async () => (await db.posts.get(id)) ?? null, [id]);
@@ -26,7 +28,7 @@ export default function PostDetail() {
   const [left, setLeft] = useState(0);
   const [err, setErr] = useState('');
   const file = useRef<HTMLInputElement>(null);
-  const back = { to: '/kesfet/oneriler', label: 'Öneriler' };
+  const back = talk ? { to: TALKS, label: TALKS_LABEL } : { to: '/kesfet/oneriler', label: 'Öneriler' };
   if (!p) return <><PageHeader title={p === null ? 'Gönderi bulunamadı' : ' '} back={back} /></>;
 
   const running = !!scan && !scan.error;
@@ -51,15 +53,17 @@ export default function PostDetail() {
 
   return (
     <>
-      <PageHeader title={postTitle(p)} back={back} actions={<IconButton icon="trash" label="Gönderiyi sil" onClick={() => { if (confirmDelete('Gönderi ve önerileri')) { void deletePost(p.id); nav('/kesfet/oneriler?g=gonderiler', { replace: true }); } }} />} />
+      <PageHeader title={postTitle(p)} back={back} actions={<IconButton icon="trash" label="Gönderiyi sil" onClick={() => { if (confirmDelete('Gönderi ve önerileri')) { void deletePost(p.id); nav(talk ? TALKS : '/kesfet/oneriler?g=gonderiler', { replace: true }); } }} />} />
       <div className="stack post-page">
-        <p className="muted small" style={{ margin: '-6px 0 0' }}>{SOURCES[p.source]} · {day === today() ? 'bugün' : formatDate(day)} eklendi</p>
-        {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className="post-cover-link" aria-label="Gönderiyi aç"><Thumb p={p} className="thumb big" />{p.source === 'youtube' ? <span className="post-open"><Icon name="play" size={24} /></span> : <span className="post-open pill">Gönderiyi aç</span>}</a> : p.thumb && <Thumb p={p} className="thumb big" />}
+        <p className="muted small" style={{ margin: '-6px 0 0' }}>{[p.channel ?? SOURCES[p.source], p.minutes && formatMinutes(p.minutes), p.topic].filter(Boolean).join(' · ')} ·  {day === today() ? 'bugün' : formatDate(day)} eklendi</p>
+        {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className="post-cover-link" aria-label={openLabel(p)}><Thumb p={p} className={'thumb big' + (p.source === 'podcast' ? ' square' : '')} />{p.source === 'youtube' ? <span className="post-open"><Icon name="play" size={24} /></span> : p.source !== 'podcast' && <span className="post-open pill">Gönderiyi aç</span>}</a> : p.thumb && <Thumb p={p} className="thumb big" />}
+
+        {p.url && isTalk(p) && <a className="btn primary block" href={p.url} target="_blank" rel="noreferrer"><Icon name={p.source === 'podcast' ? 'headphones' : 'play'} size={20} />{openLabel(p)}</a>}
 
         {running ? (
           <div className="card" role="status">
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="spin" /><h3>{p.source === 'youtube' ? 'Video izleniyor…' : 'Gönderi inceleniyor…'}</h3></div>
-            <p className="muted small" style={{ margin: '6px 0 12px' }}>{scan.sending || !scan.job ? 'Gönderiliyor, birkaç saniye uygulamayı kapatma.' : `${p.source === 'youtube' ? 'Uzunluğuna göre birkaç dakika sürebilir. ' : ''}Uygulamayı kapatabilirsin; sonuç burada seni bekler.`}</p>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="spin" /><h3>{p.source === 'youtube' ? 'Video izleniyor…' : p.source === 'podcast' ? 'Bölüm dinleniyor…' : 'Gönderi inceleniyor…'}</h3></div>
+            <p className="muted small" style={{ margin: '6px 0 12px' }}>{scan.sending || !scan.job ? 'Gönderiliyor, birkaç saniye uygulamayı kapatma.' : `${isTalk(p) ? 'Uzunluğuna göre birkaç dakika sürebilir. ' : ''}Uygulamayı kapatabilirsin; sonuç burada seni bekler.`}</p>
             <button className="btn" onClick={() => cancelScan(p.id)}>Vazgeç</button>
           </div>
         ) : scan?.error ? (
@@ -68,7 +72,7 @@ export default function PostDetail() {
             <p className="muted small" style={{ margin: '4px 0 12px' }}>{scan.error}</p>
             <div className="stack">
               {(p.url || p.text) && <button className="btn primary block" onClick={() => startScan(p)}>Yeniden dene</button>}
-              {p.source !== 'youtube' && pickShots}
+              {!isTalk(p) && pickShots}
             </div>
           </div>
         ) : !p.items && (
@@ -81,6 +85,7 @@ export default function PostDetail() {
         <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { shots([...(e.target.files ?? [])]); e.target.value = ''; }} />
 
         {p.summary && <div className="card"><h3>Özet</h3><More text={p.summary} lines={6} /></div>}
+        {p.detail && <TalkSections p={p} d={p.detail} />}
         {p.items && !(p.summary && !p.items.length && (p.source === 'podcast' || p.source === 'youtube')) && (
           <section>
             <div className="section-head"><h2>{p.items.length ? `${p.items.length} öneri` : 'Öneri bulunamadı'}</h2>
@@ -93,9 +98,10 @@ export default function PostDetail() {
             <div className="hits" style={{ marginTop: 0 }}>
               {items.map((s) => <WorkRow key={`${s.type}${s.title}${s.year ?? ''}${s.creator ?? ''}`} s={s} contents={contents} onOpen={() => setOpen(s)} onError={setErr} />)}
             </div>
-            {p.source !== 'podcast' && (p.url || p.text) && !running && <button className="btn block" style={{ marginTop: 16 }} onClick={() => startScan(p)}><Icon name="refresh" size={20} />Yeniden incele</button>}
+            
           </section>
         )}
+        {p.items && (p.url || p.text) && !running && <button className="btn block" onClick={() => startScan(p)}><Icon name="refresh" size={20} />{isTalk(p) && !p.detail ? 'Bölümleri ve püf noktalarını çıkar' : 'Yeniden incele'}</button>}
       </div>
       {open && <SuggestionSheet s={open} source={p.url ? { name: SOURCES[p.source], url: p.url } : undefined} onRemove={() => void removeItem(p, open)} onClose={() => setOpen(null)} />}
     </>

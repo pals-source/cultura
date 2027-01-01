@@ -127,6 +127,18 @@ export interface Knowledge {
 
 /** Gönderide geçen film, dizi ya da kitap. */
 export interface PostItem { type: 'film' | 'series' | 'book'; title: string; local?: string; creator?: string; year?: number; why?: string; tmdbId?: number; poster?: string }
+export interface Chapter { time?: string; title: string; summary?: string }
+/** Video ya da podcast özetinin ayrıntıları. */
+export interface TalkDetail {
+  /** Akılda kalması gerekenler */
+  points?: string[];
+  tips?: string[];
+  /** Geçen adlar, tarihler ve kavramlar */
+  facts?: { label: string; value: string }[];
+  chapters?: Chapter[];
+  /** Tartışmalı konularda konuşmacının yorumu ve farklı görüşlerin bulunduğu noktalar */
+  view?: { stance?: string; contested?: string[] };
+}
 export type PostSource = 'youtube' | 'instagram' | 'podcast' | 'other';
 /** Öneri çıkarılan sosyal medya gönderisi. `items` yoksa henüz incelenmemiştir. */
 export interface Post {
@@ -140,6 +152,13 @@ export interface Post {
   thumb?: string;
   summary?: string;
   items?: PostItem[];
+  detail?: TalkDetail;
+  /** Kanal ya da podcast adı, konu ve dakika olarak süre */
+  channel?: string;
+  topic?: string;
+  minutes?: number;
+  /** Gezi, ürün gibi videolar; YouTube ve podcast bölümünde gösterilmez */
+  aside?: boolean;
   /** Kaydet'ten gelen gönderide burada listeden çıkarılanlar; eşitlemede geri gelmez */
   removed?: PostItem[];
   /** Son inceleme ve Kaydet'e son gönderim; ilki yeniyse yeniden gönderilir */

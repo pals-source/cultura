@@ -1,8 +1,9 @@
 import { db, flushTombstones, newId, now } from '../db/db';
 import type { Post, PostItem, PostSource } from '../db/types';
-import { cleanUrl, expandPost, isInstagram, parsePost, postQuestion, readImage, UNREADABLE, urlOf, youtubeOf, type PostResult } from './post';
+import { cleanUrl, expandPost, isInstagram, isPodcast, parsePost, postQuestion, readImage, UNREADABLE, urlOf, youtubeOf, type PostResult } from './post';
 import { fetchJob, fetchSaved, forgetJob, Offline, readPost, sendSaved, startAsk, startVideo, type JobAnswer } from './server';
 import { getSyncState } from './sync';
+import { toDetail, toMinutes } from './talks';
 import { normalize } from './text';
 
 /* Kaydedilen gönderiler (eşitlenir) ve incelemenin durumu (yalnızca incelemeyi başlatan cihazda). */
@@ -13,19 +14,19 @@ export const postTitle = (p: Post) => p.title ?? (p.source === 'youtube' ? 'YouT
 export function sourceOf(url = ''): PostSource {
   if (youtubeOf(url)) return 'youtube';
   if (isInstagram(url)) return 'instagram';
-  return /^https?:\/\/podcasts\.apple\.com\//.test(url) ? 'podcast' : 'other';
+  return isPodcast(url) || /^https:\/\/podcasts\.apple\.com\//.test(url) ? 'podcast' : 'other';
 }
 const youtubeThumb = (url?: string) => { const id = url && youtubeOf(url)?.slice(-11); return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : undefined; };
 
 /** Gönderiyi kaydeder; aynı bağlantı daha önce kaydedildiyse onu döndürür. */
-export async function savePost(input: string): Promise<Post> {
+export async function savePost(input: string, known: Pick<Post, 'title' | 'thumb' | 'channel' | 'minutes'> = {}): Promise<Post> {
   const url = cleanUrl(input), raw = urlOf(input);
   const text = (raw ? input.replace(raw, '') : input).trim() || undefined;
   const old = url && (await db.posts.filter((p) => !!p.url && cleanUrl(p.url) === url).first());
   if (old) return old;
-  const post: Post = { id: newId(), source: sourceOf(url), url, text, thumb: youtubeThumb(url), createdAt: now(), updatedAt: now() };
+  const post: Post = { id: newId(), source: sourceOf(url), url, text, ...known, thumb: known.thumb ?? youtubeThumb(url), createdAt: now(), updatedAt: now() };
   await db.posts.add(post);
-  if (post.source === 'youtube') void readPost(url!).then((r) => db.posts.update(post.id, { title: r.text.slice(0, 160), updatedAt: now() })).catch(() => {});
+  if (post.source === 'youtube' && !post.title) void readPost(url!).then((r) => db.posts.update(post.id, { title: r.text.slice(0, 160), updatedAt: now() })).catch(() => {});
   return post;
 }
 
@@ -39,7 +40,7 @@ export async function removeItem(p: Post, item: PostItem) {
 /** sending: metin ya da görüntüler sunucuya ulaşana kadar uygulama açık kalmalı */
 export interface Scan { at: number; job?: string; sending?: boolean; error?: string }
 const KEY = 'scan:';
-const GIVE_UP = 300_000;
+const GIVE_UP = 330_000;
 const CUT = 'İnceleme yarıda kaldı. Yeniden dene.';
 
 export const getScan = async (id: string) => (await db.local.get(KEY + id))?.value as Scan | undefined;
@@ -53,7 +54,7 @@ const active = new Set<string>();
 /** İnceleme sunucuda yapılır, uygulama kapansa da sürer. Video ve Instagram yalnızca bağlantıyla, ötekiler metin ve görüntülerle gider. */
 export async function startScan(p: Post, shots: File[] = []): Promise<void> {
   if (active.has(p.id)) return;
-  const byLink = !shots.length && (p.source === 'youtube' || p.source === 'instagram');
+  const byLink = !shots.length && (p.source === 'youtube' || p.source === 'instagram' || p.source === 'podcast');
   const scan: Scan = { at: Date.now(), job: newId(), sending: !byLink || undefined };
   active.add(p.id);
   try {
@@ -84,14 +85,14 @@ async function coverOf(c: JobAnswer['cover']) {
 }
 
 /** İnceleme hâlâ geçerliyse sonucu yazar; kullanıcı bu arada vazgeçmiş ya da gönderiyi silmiş olabilir. */
-async function finish(id: string, scan: Scan, o: { result?: PostResult; thumb?: string; error?: string }) {
+async function finish(id: string, scan: Scan, o: { result?: PostResult; thumb?: string; channel?: string; minutes?: number; error?: string }) {
   const cur = await getScan(id);
   if (!cur || cur.at !== scan.at || cur.error) return;
   const post = await db.posts.get(id);
   if (!post || o.result) await db.local.delete(KEY + id); else await put(id, { at: scan.at, error: o.error });
   if (post && o.result) {
-    const { title, summary, items } = o.result;
-    await db.posts.update(id, { title: post.title ?? title, summary, items, thumb: post.thumb ?? o.thumb, scannedAt: now(), updatedAt: now() });
+    const { title, summary, items, detail, topic } = o.result;
+    await db.posts.update(id, { title: post.title ?? title, summary, items, detail, topic: topic ?? post.topic, channel: post.channel ?? o.channel, minutes: post.minutes ?? o.minutes, thumb: post.thumb ?? o.thumb, scannedAt: now(), updatedAt: now() });
   }
   if (scan.job) void forgetJob(scan.job);
 }
@@ -106,7 +107,7 @@ async function poll(id: string, scan: Scan, every = 3000): Promise<void> {
       const r = await fetchJob(scan.job!);
       if (!r.waiting) {
         const result = r.answer ? parsePost(r.answer) : null;
-        return await finish(id, scan, result ? { result, thumb: await coverOf(r.cover) } : { error: r.error ?? UNREADABLE });
+        return await finish(id, scan, result ? { result, thumb: r.coverUrl ?? await coverOf(r.cover), channel: r.channel, minutes: r.minutes } : { error: r.error ?? UNREADABLE });
       }
       if (late) return await finish(id, scan, { error: 'Gönderi incelenemedi. Yeniden dene.' });
     } catch (e) {
@@ -174,6 +175,8 @@ const str = (v: unknown, max = 300) => (typeof v === 'string' && v.trim() ? v.tr
 const web = (v: unknown) => { const u = str(v, 2000); return u && /^https:\/\//.test(u) ? u : undefined; };
 const MEDIUM: Record<string, PostItem['type']> = { film: 'film', dizi: 'series', kitap: 'book' };
 
+/** Kaydet'te bu türdeki videolar bilgi değil; YouTube ve podcast bölümüne girmez */
+const ASIDE = ['tarif', 'spor', 'mekan', 'urun'];
 /** Kaydet'in kayıtlarını gönderiye çevirir; tanınmayan alanlar atlanır. */
 export function fromSaved(rows: unknown[]): Post[] {
   return rows.flatMap((x): Post[] => {
@@ -189,14 +192,15 @@ export function fromSaved(rows: unknown[]): Post[] {
     });
     const url = web(r.source_url);
     // Yapım geçmeyen kayıtlardan yalnızca özeti olan podcast ve videolar alınır
-    const talk = ['youtube', 'podcast'].includes(sourceOf(url)) && !!str(r.summary);
+    const video = ['youtube', 'podcast'].includes(sourceOf(url)), talk = video && !!str(r.summary);
     if (!id || !at || !(items.length || talk)) return [];
     const iso = new Date(at).toISOString();
-    return [{ id: `kaydet:${id}`, source: sourceOf(url), url, title: str(r.title, 160) ?? (url ? undefined : 'Kaydet’e elle eklediklerin'), thumb: web(r.thumbnail) ?? youtubeThumb(url), summary: str(r.summary, 3000), items, createdAt: iso, updatedAt: iso }];
+    return [{ id: `kaydet:${id}`, source: sourceOf(url), url, title: str(r.title, 160) ?? (url ? undefined : 'Kaydet’e elle eklediklerin'), thumb: web(r.thumbnail) ?? youtubeThumb(url), summary: str(r.summary, 3000), items,
+      ...(video && { detail: toDetail({ points: r.steps, tips: r.tips, facts: r.facts, chapters: r.chapters, view: r.viewpoint }), channel: str(r.author), topic: str(r.subcategory, 60), minutes: toMinutes(r.duration), aside: ASIDE.includes(String(r.kind)) || undefined }), createdAt: iso, updatedAt: iso }];
   });
 }
 
-const content = (p: Post) => JSON.stringify([p.title, p.summary, p.thumb, p.url, p.items]);
+const content = (p: Post) => JSON.stringify([p.title, p.summary, p.thumb, p.url, p.items, p.detail, p.channel, p.topic, p.minutes, p.aside]);
 const fromKaydet = (p: Pick<Post, 'id'>) => p.id.startsWith('kaydet:');
 const origin = (p: Post) => p.id.slice('kaydet:'.length);
 /** Kaydet'e elle eklenenlerin toplandığı gönderi */
@@ -246,7 +250,7 @@ export async function importSaved(): Promise<boolean> {
     if (!same) { fresh.push(p); continue; }
     // Bağlantısı burada incelenmeden duruyorsa Kaydet'teki sonucu o kart alır
     if (!same.items && !busyScan(same.id)) {
-      fresh.push({ ...same, title: same.title ?? p.title, summary: p.summary, thumb: same.thumb ?? p.thumb, items: p.items, scannedAt: now(), sentAt: now(), updatedAt: now() });
+      fresh.push({ ...same, title: same.title ?? p.title, summary: p.summary, thumb: same.thumb ?? p.thumb, items: p.items, detail: p.detail, channel: p.channel, topic: p.topic, minutes: p.minutes, scannedAt: now(), sentAt: now(), updatedAt: now() });
       await db.local.delete(KEY + same.id);
     }
   }
@@ -258,7 +262,7 @@ export async function importSaved(): Promise<boolean> {
 
 /** Burada incelenen ve Kaydet'e henüz gitmemiş gönderiler. Kaydet'ten gelenler geri gönderilmez. */
 export const unsent = (posts: Post[]) => posts.filter((p) => !fromKaydet(p) && !!p.url && !!p.items
-  && (p.items.length > 0 || (!!p.summary && p.source === 'youtube')) && (!p.sentAt || (p.scannedAt ?? '') > p.sentAt));
+  && (p.items.length > 0 || (!!p.summary && (p.source === 'youtube' || p.source === 'podcast'))) && (!p.sentAt || (p.scannedAt ?? '') > p.sentAt));
 
 let failed = 0;
 async function sendPosts() {
@@ -268,7 +272,7 @@ async function sendPosts() {
   if (!list.length) return;
   const at = now();
   try {
-    await sendSaved(list.map((p) => ({ id: p.id, url: p.url, title: postTitle(p), summary: p.summary, thumb: p.thumb, source: p.source, createdAt: p.createdAt, items: p.items, again: !!p.sentAt })));
+    await sendSaved(list.map((p) => ({ id: p.id, url: p.url, title: postTitle(p), summary: p.summary, thumb: p.thumb, source: p.source, createdAt: p.createdAt, items: p.items, detail: p.detail, channel: p.channel, topic: p.topic, minutes: p.minutes, again: !!p.sentAt })));
   } catch (e) { failed = Date.now(); throw e; }
   for (const p of list) await db.posts.update(p.id, { sentAt: at });
 }

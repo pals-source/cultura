@@ -9,6 +9,7 @@ import { usePosts, useWorks, WorkRow } from '../components/Works';
 import { db } from '../db/db';
 import type { Content, Post } from '../db/types';
 import { getScans, postTitle, SOURCES, type Scan } from '../lib/posts';
+import { isTalk } from '../lib/talks';
 import type { Suggestion, SuggestType } from '../lib/trends';
 
 type View = 'yapimlar' | 'gonderiler';
@@ -20,7 +21,8 @@ export default function Suggestions() {
   const view: View = q.get('g') === 'gonderiler' ? 'gonderiler' : 'yapimlar';
   const kind = (q.get('tur') ?? '') as SuggestType | '';
   const set = (k: string, v: string) => setQ((p) => { if (v) p.set(k, v); else p.delete(k); return p; }, { replace: true });
-  const posts = usePosts();
+  // Yapım geçmeyen video ve podcast özetleri kendi bölümünde durur
+  const posts = usePosts()?.filter((p) => !isTalk(p) || !p.items || p.items.length);
   const scans = useLiveQuery(getScans, []);
   const contents = useLiveQuery(() => db.contents.toArray(), []);
   const [adding, setAdding] = useState(false);

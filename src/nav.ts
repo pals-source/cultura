@@ -3,6 +3,7 @@ import type { IconName } from './components/Icon';
 export const NAV: { to: string; label: string; icon: IconName }[] = [
   { to: '/', label: 'Bugün', icon: 'today' },
   { to: '/kesfet', label: 'Keşfet', icon: 'compass' },
+  { to: '/ozetler', label: 'Özetler', icon: 'episodes' },
   { to: '/arsiv', label: 'Arşiv', icon: 'library' },
   { to: '/bilgi', label: 'Bilgi', icon: 'bulb' },
 ];
