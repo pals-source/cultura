@@ -1,5 +1,5 @@
 import { waitUntil } from '@vercel/functions';
-import { aiKey, AiError, gemini, geminiStream, MODELS, type AiImage } from './_lib/ai.js';
+import { aiKey, AiError, gemini, geminiStream, MODELS, VISION, type AiImage } from './_lib/ai.js';
 import { authorize, cors, dropJob, json, readJob, validJob, writeJob, type JobResult } from './_lib/common.js';
 
 const SYSTEM = 'Sen Türkçe konuşan, kitap, film, dizi ve genel kültür konusunda bilgili bir asistansın. ' +
@@ -32,12 +32,12 @@ export async function POST(req: Request) {
     return json(req, { ok: true });
   }
   if (!prompt || prompt.length > 80000) return json(req, { error: 'Soru boş ya da çok uzun.' }, 400);
-  if (!Array.isArray(images) || images.length > 6 || images.some((i) => !/^image\/(jpeg|png|webp)$/.test(i?.mime) || typeof i.data !== 'string') || images.reduce((n, i) => n + i.data.length, 0) > 4_200_000) return json(req, { error: 'Görsel okunamadı ya da çok büyük.' }, 400);
+  if (!Array.isArray(images) || images.length > 10 || images.some((i) => !/^image\/(jpeg|png|webp)$/.test(i?.mime) || typeof i.data !== 'string') || images.reduce((n, i) => n + i.data.length, 0) > 4_200_000) return json(req, { error: 'Görsel okunamadı ya da çok büyük.' }, 400);
   try {
     const key = await keyP;
     if (!key) return json(req, { error: 'Yapay zekâ henüz açılmamış. Ayarlar → Yapay zekâ bölümünden ücretsiz anahtarını ekle.' }, 400);
     if (validJob(job)) return stream(req, key, prompt, job);
-    const { answer, model } = await gemini(key, { system: SYSTEM, prompt, images });
+    const { answer, model } = await gemini(key, { system: SYSTEM, prompt, images, models: images.length ? VISION() : undefined });
     return json(req, { answer, model });
   } catch (e) {
     return json(req, { error: (e as Error).message }, e instanceof AiError ? e.status : 500);
