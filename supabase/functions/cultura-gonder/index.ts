@@ -1,6 +1,10 @@
-// Supabase Edge Function: POST /functions/v1/cultura-gonder  { url } → { caption, author, images[], videos[] }
+// Supabase Edge Function: POST /functions/v1/cultura-gonder
+//   { url }              → { caption, author, images[], videos[] }  (Instagram gönderisi)
+//   { action: "kayitlar" } → { posts[] }  (Kaydet'teki gönderilerde geçen film, dizi ve kitaplar; yalnızca okur)
 // Cultura sunucusu (Vercel) çağırır. Kaydet projesinde (Content Bookmark) çalışır ve oradaki APIFY_TOKEN'ı kullanır;
-// hiçbir tabloya dokunmaz. Yetki: çağıran, Cultura'nın özel veri reposuna erişebilen GitHub anahtarını taşımalı.
+// hiçbir tabloyu değiştirmez. Yetki: çağıran, Cultura'nın özel veri reposuna erişebilen GitHub anahtarını taşımalı.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
 const json = (b: unknown, status = 200) => Response.json(b, { status });
 const DATA_REPO = "pals-source/cultura-data";
 
@@ -14,6 +18,19 @@ async function authorized(req: Request) {
   return r.ok;
 }
 
+async function saved() {
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  // Yetki GitHub anahtarıyla verildiği için yalnızca uygulamanın sahibinin (ilk kullanıcı) kayıtları döner
+  const { data: first, error: e1 } = await db.from("items").select("user_id").order("created_at").limit(1).maybeSingle();
+  if (e1) throw new Error(e1.message);
+  if (!first) return [];
+  const { data, error } = await db.from("items")
+    .select("id,title,summary,source_url,thumbnail,created_at,works!inner(rank,title,medium,creator,year,note,ext_id,poster,created_at)")
+    .eq("user_id", first.user_id).eq("status", "hazir").order("created_at").limit(500);
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 interface Media { videoUrl?: string; displayUrl?: string }
 interface IgPost extends Media { caption?: string; ownerUsername?: string; childPosts?: Media[]; images?: string[]; error?: string }
 
@@ -21,7 +38,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST gerekli" }, 405);
   try {
     if (!(await authorized(req))) return json({ error: "Yetkisiz." }, 401);
-    const { url } = await req.json().catch(() => ({}));
+    const { url, action } = await req.json().catch(() => ({}));
+    if (action === "kayitlar") return json({ posts: await saved() });
     const m = String(url || "").match(/^https:\/\/www\.instagram\.com\/(p|reel|tv)\/([A-Za-z0-9_-]{5,40})\/$/);
     if (!m) return json({ error: "Geçersiz Instagram bağlantısı." }, 400);
     const token = (Deno.env.get("APIFY_TOKEN") || "").trim();
@@ -41,6 +59,6 @@ Deno.serve(async (req) => {
     return json({ caption: String(post.caption || "").slice(0, 8000), author: post.ownerUsername || null, images: [...new Set(images)].slice(0, 20), videos: [...new Set(videos)].slice(0, 3) });
   } catch (e) {
     console.error((e as Error).message);
-    return json({ error: "Instagram gönderisi zamanında alınamadı." }, 504);
+    return json({ error: "İstek zamanında tamamlanamadı." }, 504);
   }
 });
