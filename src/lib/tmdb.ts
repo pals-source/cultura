@@ -264,7 +264,7 @@ export function mapCast(j: CastRes): CastMember[] {
   }).slice(0, 80);
 }
 
-export interface StreamProvider { name: string; logo: string }
+export interface StreamProvider { name: string; logo?: string }
 interface StreamRow { provider_name: string; logo_path?: string | null; display_priority?: number }
 interface StreamRes { results?: Record<string, { flatrate?: StreamRow[]; free?: StreamRow[]; ads?: StreamRow[] }> }
 
@@ -281,8 +281,20 @@ export function mapStreams(j: StreamRes, country = 'TR'): StreamProvider[] {
   return [...out.values()];
 }
 
+interface NetworkRes { origin_country?: string[]; networks?: { name: string; origin_country?: string }[] }
+
+/** Türk dizisinin yayınlandığı Türk kanalları (NOW, Kanal D…). Yabancı dizide boş: oradaki kanal burada izlenmez. */
+export function mapChannels(j: NetworkRes): StreamProvider[] {
+  if (!j.origin_country?.includes('TR')) return [];
+  return (j.networks ?? []).filter((n) => n.origin_country === 'TR').map((n) => ({ name: n.name }));
+}
+
+/** Önce Türk dizisinin kanalı, sonra dijital platformlar. */
 export async function getStreams(kind: 'movie' | 'tv', id: number): Promise<StreamProvider[]> {
-  return mapStreams(await tmdb<StreamRes>(`${kind}/${id}/watch/providers`));
+  const j = await tmdb<NetworkRes & { 'watch/providers'?: StreamRes }>(`${kind}/${id}`, { append_to_response: 'watch/providers' });
+  const streams = mapStreams(j['watch/providers'] ?? {});
+  const same = (a: string, b: string) => a.toLocaleLowerCase('tr') === b.toLocaleLowerCase('tr');
+  return [...(kind === 'tv' ? mapChannels(j) : []).filter((c) => !streams.some((s) => same(s.name, c.name))), ...streams];
 }
 
 export async function getCredits(kind: 'movie' | 'tv', id: number): Promise<CastMember[]> {
