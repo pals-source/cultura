@@ -4,7 +4,6 @@ import AddSearch from './components/AddSearch';
 import { AddContext } from './components/add';
 import JobNotice from './components/JobNotice';
 import Icon from './components/Icon';
-import { FreshBadge, TALKS } from './components/Talk';
 import { BarSlot } from './components/ui';
 import { activeTab, NAV } from './nav';
 import type { ContentType } from './db/types';
@@ -107,7 +106,7 @@ export default function App() {
         <div className="brand">Cultura</div>
         <nav className="tabbar" aria-label="Ana menü">
           {NAV.map((n) => (
-            <Link key={n.to} {...link(n.to)}><Icon name={n.icon} size={24} />{n.label}{n.to === TALKS && <FreshBadge />}</Link>
+            <Link key={n.to} {...link(n.to)}><Icon name={n.icon} size={24} />{n.label}</Link>
           ))}
         </nav>
         <button className="dock-add" onClick={() => setAdding({})} aria-label="Ara ve ekle"><Icon name="search" size={24} /><span>Ara ve ekle</span></button>

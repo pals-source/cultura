@@ -16,6 +16,7 @@ describe('seçili sekme', () => {
   it('diğer sayfalar kendi sekmesini seçer', () => {
     expect(activeTab('/', '/arsiv')).toBe('/');
     expect(activeTab('/arsiv', '/')).toBe('/arsiv');
+    expect(activeTab('/ozetler/p1', '/')).toBe('/arsiv');
     expect(activeTab('/bilgi/x', '/')).toBe('/bilgi');
   });
 });
