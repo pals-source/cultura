@@ -76,3 +76,11 @@ it('düşünme ayarını tanımayan modele ayarsız sorar; hepsi doluysa kotayı
   answer = () => Response.json({}, { status: 429 });
   await expect(geminiStream('k', { system: '', prompt: 'p', models: ['a', 'b'] }, () => {}, () => {})).rejects.toThrow('kotası doldu');
 });
+it('arkada istenen iş hemen yanıt verir, cevabı görüntülerle hazırlayıp saklar', async () => {
+  answer = () => Response.json({ candidates: [{ content: { parts: [{ text: 'hazır' }] } }] });
+  const r = await POST(req({ prompt: 'p', job: ID, background: true, images: [{ mime: 'image/jpeg', data: 'AAAA' }] }));
+  expect([r.status, await r.json()]).toEqual([202, { ok: true }]);
+  await Promise.all(bg);
+  expect(JSON.stringify(bodies[0])).toContain('AAAA');
+  expect(await (await GET(req(undefined, `?job=${ID}`))).json()).toMatchObject({ answer: 'hazır' });
+});

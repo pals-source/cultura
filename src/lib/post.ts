@@ -1,6 +1,6 @@
 import { instagramUrl, youtubeUrl } from '../../api/_lib/links';
 import { suggestionKey, type Suggestion, type SuggestType } from './trends';
-import { askAI, readPost } from './server';
+import { readPost } from './server';
 import { normalize } from './text';
 
 /* Sosyal medya gönderisinden (metin, bağlantı ya da ekran görüntüsü) film, dizi ve kitap adlarını çıkarır. */
@@ -76,13 +76,11 @@ export async function readImage(file: Blob, max = 1600): Promise<{ mime: string;
 }
 
 export const UNREADABLE = 'Cevap okunamadı. Yeniden dene.';
-export async function fromPostAI(text: string, shots: File[] = []): Promise<PostResult> {
+/** Gönderi metni ve ekran görüntülerinden sunucuya gidecek soru. */
+export async function postQuestion(text: string, shots: File[] = []) {
   // Sunucuya giden istek birkaç MB ile sınırlı; görüntü sayısı arttıkça küçültülür
   const images = await Promise.all(shots.slice(0, MAX_SHOTS).map((f) => readImage(f, shots.length > 5 ? 1080 : shots.length > 2 ? 1280 : 1600)));
-  const { answer } = await askAI(`${PROMPT}\n\n<gönderi>\n${text.slice(0, 12000) || '(ekran görüntülerine bak)'}\n</gönderi>`, images);
-  const r = parsePost(answer);
-  if (!r) throw new Error(UNREADABLE);
-  return r;
+  return { images, prompt: `${PROMPT}\n\n<gönderi>\n${text.slice(0, 12000) || '(ekran görüntülerine bak)'}\n</gönderi>` };
 }
 
 /** Bağlantı verildiyse gönderinin açıklamasını da metne katar. */

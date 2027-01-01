@@ -1,6 +1,8 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState, type FormEvent } from 'react';
 import { connect, getConfig, getSyncState, setConfig, subscribeSync, syncNow, type SyncConfig, type SyncState } from '../lib/sync';
 import { enablePush, pushState } from '../lib/server';
+import { getSavedState, savedBroken, syncSaved } from '../lib/posts';
 import { Field } from './ui';
 
 export function useSyncState() {
@@ -13,6 +15,8 @@ const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString('tr-TR', { dat
 
 export default function SyncCard() {
   const s = useSyncState();
+  const saved = useLiveQuery(getSavedState, []);
+  const [trying, setTrying] = useState(false);
   const [cfg, setCfg] = useState<SyncConfig | null | undefined>(undefined);
   const [form, setForm] = useState({ repo: '', token: '' });
   const [busy, setBusy] = useState(false);
@@ -62,6 +66,12 @@ export default function SyncCard() {
             {s.status === 'offline' && `Çevrimdışı. İnternet gelince eşitlenecek.${s.at ? ` Son: ${fmt(s.at)}` : ''}`}
             {s.status === 'error' && `Eşitlenemedi: ${s.error}`}
           </p>
+          {!s.error && saved && (
+            <p className="small" role="status" style={{ color: savedBroken(saved) ? 'var(--danger)' : undefined }}>
+              {trying ? 'Kaydet deneniyor…' : saved.fails ? `Kaydet ile eşitlenemedi: ${saved.error}${saved.at ? ` Son: ${fmt(new Date(saved.at).toISOString())}.` : ''} ` : `Kaydet ile eşitlendi · ${fmt(new Date(saved.at!).toISOString())}`}
+              {saved.fails > 0 && !trying && <button type="button" className="link" onClick={async () => { setTrying(true); try { await syncSaved(true); } finally { setTrying(false); } }}>Yeniden dene</button>}
+            </p>
+          )}
           {s.error && (
             <form className="form" style={{ marginBottom: 12 }} onSubmit={renew}>
               <Field label="Yeni erişim anahtarı (github_pat_…)" wide>

@@ -70,6 +70,17 @@ describe('senkron birleştirme', () => {
     expect(await db.tombstones.count()).toBe(0);
   });
 
+  it('Öneriler bölümünden eski yedek gönderilere dokunmaz', async () => {
+    const b = await exportBackup();
+    delete (b.data as Partial<typeof b.data>).posts;
+    await db.posts.add({ id: 'kaydet:a', source: 'other', createdAt: '1', updatedAt: '1' });
+    await createContent({ type: 'book', title: 'Sonradan', status: 'planned', progress: 0 });
+    await restoreBackup(b);
+    await flushTombstones();
+    expect([await db.contents.count(), await db.posts.count()]).toEqual([0, 1]);
+    expect((await db.tombstones.toArray()).map((t) => t.table)).toEqual(['contents']);
+  });
+
   it('yedekten sonra eklenenler geri yüklemeden sonra senkronla geri gelmez', async () => {
     const old = await createContent({ type: 'book', title: 'Yedekte', status: 'planned', progress: 0 });
     const gone = await createContent({ type: 'book', title: 'Yedekten sonra silinen', status: 'planned', progress: 0 });
