@@ -3,7 +3,6 @@ import type { IconName } from './components/Icon';
 export const NAV: { to: string; label: string; icon: IconName }[] = [
   { to: '/', label: 'Bugün', icon: 'today' },
   { to: '/kesfet', label: 'Keşfet', icon: 'compass' },
-  { to: '/ozetler', label: 'Özetler', icon: 'episodes' },
   { to: '/arsiv', label: 'Arşiv', icon: 'library' },
   { to: '/bilgi', label: 'Bilgi', icon: 'bulb' },
 ];
@@ -16,8 +15,9 @@ export const MORE: { to: string; label: string; icon: IconName; tone: string }[]
   { to: '/ayarlar', label: 'Ayarlar', icon: 'gear', tone: 'gray' },
 ];
 
-/** Seçili sekme. İçerik sayfası (/arsiv/:id) kendi sekmesini değiştirmez; önceki sekme bilinmiyorsa Arşiv'dir. */
+/** Seçili sekme. Özetler Arşiv'in içindedir. İçerik sayfası (/arsiv/:id) kendi sekmesini değiştirmez; önceki sekme bilinmiyorsa Arşiv'dir. */
 export function activeTab(pathname: string, previous?: string): string {
   const root = '/' + (pathname.split('/')[1] ?? '');
+  if (root === '/ozetler') return '/arsiv';
   return root === '/arsiv' && /^\/arsiv\/[^/]+/.test(pathname) ? previous ?? root : root;
 }

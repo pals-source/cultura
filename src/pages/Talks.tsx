@@ -1,10 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import FromPost from '../components/FromPost';
 import Icon from '../components/Icon';
-import { Cover, TALKS, TalkTile } from '../components/Talk';
-import { Chips, IconButton, PageHeader, Segmented, Sheet } from '../components/ui';
+import { ArchiveSwitch, Cover, TALKS, TALKS_LABEL, TalkTile } from '../components/Talk';
+import { Chips, IconButton, PageHeader, Sheet } from '../components/ui';
 import { usePosts } from '../components/Works';
 import { follow, freshEpisodes, getFollows, hideEpisode, refreshFollows, searchPodcasts, summarize, unfollow, type Channel, type Episode, type PodcastHit } from '../lib/follows';
 import { urlOf } from '../lib/post';
@@ -16,7 +16,7 @@ import { formatDate } from '../lib/text';
 type View = 'ozetler' | 'yeniler' | 'takip';
 const KINDS = { youtube: 'YouTube', podcast: 'Podcast' };
 
-/** YouTube ve podcast özetleri, takip edilenlerin yeni bölümleri ve takip listesi. */
+/** Arşiv'in Özetler bölümü: YouTube ve podcast özetleri; alt sayfalarında takip edilenlerin yeni bölümleri ve takip listesi. */
 export default function Talks() {
   const [q, setQ] = useSearchParams();
   const view = (['yeniler', 'takip'].includes(q.get('g') ?? '') ? q.get('g') : 'ozetler') as View;
@@ -46,14 +46,19 @@ export default function Talks() {
 
   return (
     <>
-      <PageHeader title="YouTube ve Podcast" actions={<IconButton icon="plus" label="Video ya da podcast ekle" onClick={() => setAdding(true)} />} />
-      <Segmented label="Görünüm" value={view} onChange={(v) => set('g', v === 'ozetler' ? '' : v)}
-        options={{ ozetler: 'Özetler', yeniler: `Yeniler${fresh.length ? ` (${fresh.length})` : ''}`, takip: 'Takip' }} />
+      {view === 'ozetler' ? <>
+        <PageHeader title="Arşiv" actions={<IconButton icon="plus" label="Video ya da podcast ekle" onClick={() => setAdding(true)} />} />
+        <ArchiveSwitch value="ozet" />
+      </> : <PageHeader title={view === 'yeniler' ? 'Yeni bölümler' : 'Takip ettiklerin'} back={{ to: TALKS, label: TALKS_LABEL }} />}
       {err && view !== 'ozetler' && <p className="error" role="alert" style={{ marginBottom: 12 }}>{err}</p>}
       {view === 'ozetler' ? (
         <>
           <label className="searchfield" style={{ marginBottom: 14 }}><Icon name="search" size={19} />
             <input type="search" placeholder="Özetlerde ara" value={text} onChange={(e) => setText(e.target.value)} aria-label="Özetlerde ara" /></label>
+          <div className="group" style={{ marginBottom: 18 }}>
+            <Link to={`${TALKS}?g=yeniler`} className="grow"><span className="row-main"><span>Yeni bölümler</span></span>{fresh.length > 0 && <span className="badge new">{fresh.length}</span>}<span className="row-chev"><Icon name="chevron" size={16} /></span></Link>
+            <Link to={`${TALKS}?g=takip`} className="grow"><span className="row-main"><span>Takip ettiklerin</span></span>{!!follows?.channels.length && <span className="muted">{follows.channels.length}</span>}<span className="row-chev"><Icon name="chevron" size={16} /></span></Link>
+          </div>
           <Chips value={kind} options={KINDS} all="Tümü" onChange={(v) => { set('tur', v); set('konu', ''); }} />
           {topics.length > 1 && <div className="chips" role="group" aria-label="Konu" style={{ marginBottom: 18 }}>{topics.map(([t, n]) => (
             <button key={t} type="button" className={'chip soft' + (t === topic ? ' on' : '')} aria-pressed={t === topic} onClick={() => set('konu', t === topic ? '' : t)}>{t} <small>{n}</small></button>))}</div>}
@@ -98,7 +103,7 @@ function Fresh({ list, channels, busy, onRefresh, onError }: { list: Episode[]; 
   return (
     <>
       <div className="eps">{list.map((e) => <EpisodeRow key={e.id} e={e} channel={of.get(e.channel)} onError={onError} onHide={() => hideEpisode(e.id).catch((x: Error) => onError(x.message))} />)}</div>
-      {!list.length && <p className="muted">{channels.length ? 'Yeni bölüm yok.' : 'Takip sekmesinden kanal ya da podcast ekle; yeni bölümleri burada görünür.'}</p>}
+      {!list.length && <p className="muted">{channels.length ? 'Yeni bölüm yok.' : 'Takip ettiklerin sayfasından kanal ya da podcast ekle; yeni bölümleri burada görünür.'}</p>}
       {channels.length > 0 && <button className="btn block" style={{ marginTop: 16 }} disabled={busy} onClick={onRefresh}>{busy ? <span className="spin" /> : <Icon name="refresh" size={20} />}{busy ? 'Bakılıyor…' : 'Yeni bölümlere bak'}</button>}
     </>
   );
