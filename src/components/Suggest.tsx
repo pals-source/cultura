@@ -9,6 +9,7 @@ import { searchBooks } from '../lib/books';
 import { displayTitle, normalize, today } from '../lib/text';
 import { getMediaDetails, type MediaHit } from '../lib/tmdb';
 import { bestMatch, resolveSuggestion, suggestionKey, type Suggestion } from '../lib/trends';
+import { ImdbLine } from './Imdb';
 import { More, Poster, Sheet } from './ui';
 
 export const fromHit = (h: MediaHit): Suggestion => ({
@@ -79,6 +80,7 @@ export function SuggestionSheet({ s: raw, source, onRemove, onClose }: { s: Sugg
           <div style={{ minWidth: 0 }}>
             <h2 style={{ marginBottom: 2 }}>{t.main}{t.sub && <span className="subtitle">{t.sub}</span>}</h2>
             <p className="muted small" style={{ margin: 0 }}>{[s.creator, s.year].filter(Boolean).join(' · ')}</p>
+            {s.type !== 'book' && s.tmdbId && <ImdbLine tmdbId={`${s.type === 'series' ? 'tv' : 'movie'}/${s.tmdbId}`} />}
           </div>
         </div>
         {owned ? (

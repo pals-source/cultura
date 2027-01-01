@@ -5,6 +5,7 @@ import AskSection from '../components/AskSection';
 import { CollectionPicker } from '../components/Collections';
 import ContentForm from '../components/ContentForm';
 import Icon from '../components/Icon';
+import { ImdbLine } from '../components/Imdb';
 import { findOwned, fromHit, SuggestionSheet } from '../components/Suggest';
 import { confirmDelete, Field, More, numOrUndef, Poster, Progress, Section, Sheet, Tile, TopBar, useStuck } from '../components/ui';
 import {
@@ -76,6 +77,7 @@ export default function ContentDetail() {
           <h1 ref={h1}>{t.main}{t.sub && <span className="subtitle">{t.sub}</span>}</h1>
           {c.creator && <p className="hero-meta" style={{ color: 'var(--text)' }}>{c.creator}</p>}
           <p className="hero-meta">{facts}</p>
+          <ImdbLine tmdbId={tmdbId} />
           {c.platform && <p className="hero-meta">{c.platform}</p>}
           <div className="hero-act">
             <PrimaryAction c={c} />
