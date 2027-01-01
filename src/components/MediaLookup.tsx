@@ -33,7 +33,7 @@ export default function MediaLookup({ kind, onPick, onManual }: { kind?: 'movie'
   if (hasKey === null) return null;
   if (!hasKey) return (
     <p className="lookup field wide small" style={{ margin: 0 }}>
-      Film ve dizi bilgilerini otomatik doldurmak için <Link to="/ayarlar">Ayarlar</Link>'dan TMDB anahtarını gir.
+      Film ve dizi bilgilerini otomatik doldurmak için <Link to="/ayarlar/film-dizi">Ayarlar</Link>'dan TMDB anahtarını gir.
     </p>
   );
 

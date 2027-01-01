@@ -84,9 +84,9 @@ export function TopBar({ title, stuck, back, actions, bare }: { title: string; s
   );
 }
 
-/** Ayarlar'ın girişi: sağ üstteki profil halkası. */
+/** Profil sayfasının girişi: sağ üstteki halka. */
 function ProfileRing() {
-  return <Link to="/ayarlar" className="profile" aria-label="Profil ve ayarlar" title="Ayarlar"><span><Icon name="person" size={20} /></span></Link>;
+  return <Link to="/profil" className="profile" aria-label="Profil ve ayarlar" title="Profil"><span><Icon name="person" size={20} /></span></Link>;
 }
 
 /** Büyük başlık; kaydırınca üstteki saydam çubuğa küçülür. Geri düğmesi olmayan sayfalar ana sekmedir, profil halkası onlarda durur. */

@@ -20,7 +20,7 @@ export async function setApiUrl(u: string | null) {
 
 async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const [base, cfg] = await Promise.all([getApiUrl(), getConfig()]);
-  if (!base) throw new Error('Sunucu adresi girilmemiş (Ayarlar → AI ve bildirimler).');
+  if (!base) throw new Error('Sunucu adresi girilmemiş (Profil → Bildirimler).');
   if (!cfg) throw new Error('Önce cihazlar arası senkronu bağla; sunucu aynı anahtarla yetki kontrolü yapıyor.');
   try {
     return await fetch(`${base}/api/${path}`, { ...init, headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });

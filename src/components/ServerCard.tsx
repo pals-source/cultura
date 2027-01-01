@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { getConfig } from '../lib/sync';
 import { disablePush, enablePush, getApiUrl, pushState, serverStatus, setApiUrl, testPush } from '../lib/server';
 import { Field } from './ui';
@@ -42,7 +43,7 @@ export default function ServerCard() {
             : <b style={{ color: 'var(--primary)' }}>bağlı</b>}
         </p>
       )}
-      {url && !synced && <p className="small" style={{ color: 'var(--danger)' }}>Önce yukarıdan cihazlar arası senkronu bağla.</p>}
+      {url && !synced && <p className="small" style={{ color: 'var(--danger)' }}>Önce <Link to="/ayarlar/senkron">cihazlar arası senkronu</Link> bağla.</p>}
       {url && synced && status?.ok && (
         <div className="row">
           {push === 'on' && <>

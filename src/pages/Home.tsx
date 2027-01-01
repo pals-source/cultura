@@ -17,7 +17,6 @@ import { getSavedState, savedBroken } from '../lib/posts';
 import { daysUntil, money, upcomingRenewal } from '../lib/money';
 import { displayTitle, formatDate, today as localDay } from '../lib/text';
 import { getTrends, type Suggestion, type TrendGroup } from '../lib/trends';
-import { MORE } from '../nav';
 import { FeatureShelf } from './Discover';
 
 export default function Home() {
@@ -73,7 +72,7 @@ export default function Home() {
           <h3>Senkron durdu</h3>
           <p>{sync.error}</p>
           <p className="muted small">Yaptıkların bu cihazda duruyor, diğer cihazlarına geçmiyor.{sync.at ? ` Son eşitleme: ${formatDate(sync.at)}.` : ''}</p>
-          <Link className="btn" to="/ayarlar">Ayarlar'da düzelt</Link>
+          <Link className="btn" to="/ayarlar/senkron">Ayarlar'da düzelt</Link>
         </div>
       )}
 
@@ -82,7 +81,7 @@ export default function Home() {
           <h3>Kaydet bağlantısı çalışmıyor</h3>
           <p>{saved!.error}</p>
           <p className="muted small">Kaydet ile Cultura arasında yeni gönderiler geçmiyor.{saved!.at ? ` Son eşitleme: ${formatDate(localDay(new Date(saved!.at)))}.` : ''}</p>
-          <Link className="btn" to="/ayarlar">Ayarlar'da bak</Link>
+          <Link className="btn" to="/ayarlar/senkron">Ayarlar'da bak</Link>
         </div>
       )}
 
@@ -136,11 +135,8 @@ export default function Home() {
         </Section>
       )}
 
-      <div className="phone-only">
-        <Section title="Daha fazla"><div className="group">{MORE.map((m) => <Row key={m.to} icon={m.icon} tone={m.tone} title={m.label} to={m.to} />)}</div></Section>
-      </div>
       {!empty && sync.status === 'off' && (backupAge === null || backupAge > 14) && (
-        <p className="group-note">{backupAge === null ? 'Henüz yedek almadın.' : `Son yedeğin ${backupAge} gün önce.`} Veriler yalnızca bu cihazda duruyor. <Link to="/ayarlar">Yedekle</Link></p>
+        <p className="group-note">{backupAge === null ? 'Henüz yedek almadın.' : `Son yedeğin ${backupAge} gün önce.`} Veriler yalnızca bu cihazda duruyor. <Link to="/ayarlar/yedek">Yedekle</Link></p>
       )}
 
       {open && <SuggestionSheet s={open.s} source={open.source} onClose={() => setOpen(null)} />}

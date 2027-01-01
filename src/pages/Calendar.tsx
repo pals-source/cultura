@@ -39,7 +39,7 @@ export default function Calendar() {
 
   return (
     <section className="stack">
-      <PageHeader title="Takvim" back={{ to: '/', label: 'Bugün' }} actions={all.length > 0 && <IconButton icon="share" label="Telefonun takvimine ekle" onClick={exportIcs} />} />
+      <PageHeader title="Takvim" back={{ to: '/profil', label: 'Geri' }} actions={all.length > 0 && <IconButton icon="share" label="Telefonun takvimine ekle" onClick={exportIcs} />} />
       <Segmented label="Göster" value={kind} onChange={setKind} options={{ all: 'Tümü', tv: 'Diziler', renewal: 'Üyelikler' }} />
       {refreshing && <p className="small muted" style={{ margin: 0 }}>Yayın tarihleri güncelleniyor…</p>}
       {events.length === 0 ? (

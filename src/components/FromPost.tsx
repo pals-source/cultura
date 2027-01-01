@@ -88,7 +88,7 @@ export default function FromPost({ initial = '', talk, onClose, onSaved }: { ini
           <button className="btn primary block" disabled={busy || ai === null || (!text.trim() && !images.length)} onClick={() => (ai ? save(true) : guess())}>{ai === false ? (busy ? 'Bakıyorum…' : 'Önerileri bul') : 'Kaydet ve incele'}</button>
           {link && !images.length && <button className="btn block" disabled={busy} onClick={() => save(false)}>Şimdilik yalnızca kaydet</button>}
         </div>
-        {ai === false && <p className="small muted" style={{ margin: 0 }}>Gönderileri incelemek için <Link to="/ayarlar" onClick={onSaved ?? onClose}>yapay zekâyı aç</Link>. Şimdilik listelenmiş ya da tırnak içindeki adları bulurum.</p>}
+        {ai === false && <p className="small muted" style={{ margin: 0 }}>Gönderileri incelemek için <Link to="/ayarlar/yapay-zeka" onClick={onSaved ?? onClose}>yapay zekâyı aç</Link>. Şimdilik listelenmiş ya da tırnak içindeki adları bulurum.</p>}
         {err && <p className="error" role="alert">{err}</p>}
         {names.length > 0 && (
           <div><h3 style={{ marginBottom: 8 }}>Hangisi?</h3>
