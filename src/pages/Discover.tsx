@@ -2,15 +2,14 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import DiscoverCard from '../components/DiscoverCard';
 import FromPost, { PostRow } from '../components/FromPost';
-import { useWorks } from '../components/Works';
+import { usePosts, useWorks } from '../components/Works';
 import { findOwned, fromHit, SuggestionSheet, useResolved } from '../components/Suggest';
 import { IconButton, PageHeader, Poster, Row, Section, Segmented, Tile } from '../components/ui';
 import { db } from '../db/db';
 import type { Content } from '../db/types';
+import { PostCard } from './Suggestions';
 import { getExtras } from '../lib/extras';
-import { importSaved } from '../lib/posts';
 import { aiReady } from '../lib/server';
-import { subscribeSync } from '../lib/sync';
 import { formatDate } from '../lib/text';
 import { getWeekly, type MediaHit } from '../lib/tmdb';
 import { getTrends, refreshTrends, type SuggestType, type Suggestion, type TrendGroup, type Trends } from '../lib/trends';
@@ -41,9 +40,6 @@ export default function Discover() {
     return () => { live = false; };
   }, []);
 
-  // Kaydet'te birikenler, senkron tamamlandıktan sonra alınır; böylece başka cihazda silinen geri gelmez
-  useEffect(() => { const go = () => { void importSaved().catch(() => {}); }; go(); return subscribeSync(go); }, []);
-
   async function refresh() {
     setMsg('Liste yenileniyor…');
     try { const t = await refreshTrends(true); if (t) setTrends(t); setMsg(''); } catch (e) { setMsg((e as Error).message); }
@@ -60,6 +56,7 @@ export default function Discover() {
         <PostRow onClick={() => setPost(true)} />
       </div>
       <Saved show={show} filter={filter} contents={contents} onOpen={(s) => setOpen({ s })} />
+      <Lists show={show} />
       {msg && <p className="group-note" role="status">{msg}</p>}
 
       {trends?.groups.filter((g) => g.items.some((i) => show(i.type))).map((g) => (
@@ -86,6 +83,17 @@ export default function Discover() {
       {open && <SuggestionSheet s={open.s} source={open.source} onClose={() => setOpen(null)} />}
       {post && <FromPost onClose={() => setPost(false)} />}
     </>
+  );
+}
+
+/** Birden çok yapım öneren gönderiler, kendi başlıklarıyla. */
+function Lists({ show }: { show: (t: SuggestType) => boolean }) {
+  const posts = usePosts()?.filter((p) => (p.items?.filter((i) => show(i.type)).length ?? 0) > 1).slice(0, 10);
+  if (!posts?.length) return null;
+  return (
+    <Section title="Listeler" sub="Videolardan ve gönderilerden çıkan listeler" to="/kesfet/oneriler?g=gonderiler">
+      <div className="shelf post-shelf">{posts.map((p) => <PostCard key={p.id} p={p} />)}</div>
+    </Section>
   );
 }
 

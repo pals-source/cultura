@@ -73,7 +73,7 @@ export function Thumb({ p, className = 'thumb' }: { p: Post; className?: string 
   );
 }
 
-function PostCard({ p, scan }: { p: Post; scan?: Scan }) {
+export function PostCard({ p, scan }: { p: Post; scan?: Scan }) {
   return (
     <Link to={`/kesfet/oneriler/${encodeURIComponent(p.id)}`} className="post">
       <Thumb p={p} />
@@ -81,7 +81,7 @@ function PostCard({ p, scan }: { p: Post; scan?: Scan }) {
         <b>{postTitle(p)}</b>
         <span className="post-foot">
           {scan && !scan.error ? <><span className="spin" />İnceleniyor…</>
-            : p.items ? <>{p.items.length > 0 && <span className="minis" aria-hidden>{p.items.slice(0, 3).map((s) => <Poster key={s.type + s.title} src={s.poster} title={s.title} />)}</span>}{p.items.length ? `${p.items.length} öneri` : 'Öneri bulunamadı'}</>
+            : p.items ? <>{p.items.length > 0 && <span className="minis" aria-hidden>{p.items.slice(0, 3).map((s) => <Poster key={s.type + s.title} src={s.poster} title={s.title} />)}</span>}{p.items.length ? `${p.items.length} öneri` : p.source === 'podcast' || p.source === 'youtube' ? 'Özet' : 'Öneri bulunamadı'}</>
             : scan?.error ? <span className="need"><Icon name={p.source === 'instagram' ? 'photo' : 'refresh'} size={16} />{p.source === 'instagram' ? 'Ekran görüntüsü bekliyor' : 'Yeniden denenmeli'}</span>
             : 'Henüz incelenmedi'}
         </span>

@@ -430,3 +430,4 @@ details summary { cursor: pointer; }
 .minis .poster b { opacity: 0; }
 .need { display: flex; align-items: center; gap: 6px; color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .post:active { transform: none; opacity: .7; } }
+.post-shelf .post { width: min(310px, 82vw); }

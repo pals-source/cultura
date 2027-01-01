@@ -34,10 +34,27 @@ describe('Kaydet', () => {
     expect(p).toMatchObject({ id: 'kaydet:a', source: 'instagram', title: 'Kitaplar' });
     expect(p.items).toEqual([{ type: 'book', title: 'Örnek Kitap' }, { type: 'series', title: 'Örnek Dizi', year: 2022, why: 'iyi', tmdbId: 7 }]);
   });
+  it('özeti olan podcast gelir, tarif gelmez', () => {
+    const none = { ...ROW, works: [], summary: 'Öz' };
+    expect(fromSaved([{ ...none, source_url: 'https://podcasts.apple.com/tr/x' }])).toMatchObject([{ source: 'podcast', items: [] }]);
+    expect(fromSaved([none, { ...none, summary: null, source_url: 'https://youtu.be/dQw4w9WgXcQ' }])).toEqual([]);
+  });
+  it('sonradan tamamlanan kayıt güncellenir, burada değiştirilen korunur', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3600_000 });
+    const two = [ROW, { ...ROW, id: 'd', source_url: null }];
+    await db.posts.bulkPut(fromSaved(two.map((r) => ({ ...r, works: r.works.slice(0, 1) }))));
+    await db.posts.update('kaydet:d', { updatedAt: 'x' });
+    server.fetchSaved.mockResolvedValue({ posts: two });
+    await importSaved();
+    vi.useRealTimers();
+    expect((await db.posts.toArray()).map((p) => p.items?.length)).toEqual([2, 1]);
+  });
   it('başka cihazda silinen gönderiyi geri getirmez', async () => {
     server.fetchSaved.mockResolvedValue({ posts: [ROW, { ...ROW, id: 'c', source_url: null }] });
     await db.tombstones.put({ key: 'posts:kaydet:c', table: 'posts', id: 'kaydet:c', at: Date.now() });
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 7200_000 });
     await importSaved();
+    vi.useRealTimers();
     expect((await db.posts.toArray()).map((p) => p.id)).toEqual(['kaydet:a']);
   });
 });
