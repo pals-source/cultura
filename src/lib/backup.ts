@@ -29,6 +29,7 @@ const REQUIRED: Partial<Record<TableName, string[]>> = {
   reviews: ['id', 'due'],
   collections: ['id', 'name'],
   collectionItems: ['id', 'collectionId', 'contentId'],
+  posts: ['id', 'source', 'createdAt'],
   settings: ['key'],
 };
 

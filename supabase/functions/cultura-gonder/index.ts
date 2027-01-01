@@ -1,5 +1,5 @@
 // Supabase Edge Function: POST /functions/v1/cultura-gonder
-//   { url }              → { caption, author, images[], videos[] }  (Instagram gönderisi)
+//   { url }              → { caption, author, cover, images[], videos[] }  (Instagram gönderisi)
 //   { action: "kayitlar" } → { posts[] }  (Kaydet'teki gönderilerde geçen film, dizi ve kitaplar; yalnızca okur)
 // Cultura sunucusu (Vercel) çağırır. Kaydet projesinde (Content Bookmark) çalışır ve oradaki APIFY_TOKEN'ı kullanır;
 // hiçbir tabloyu değiştirmez. Yetki: çağıran, Cultura'nın özel veri reposuna erişebilen GitHub anahtarını taşımalı.
@@ -28,7 +28,11 @@ async function saved() {
     .select("id,title,summary,source_url,thumbnail,created_at,works!inner(rank,title,medium,creator,year,note,ext_id,poster,created_at)")
     .eq("user_id", first.user_id).eq("status", "hazir").order("created_at").limit(500);
   if (error) throw new Error(error.message);
-  return data;
+  // Gönderiye bağlı olmayan kayıtlar (elle eklenmiş olanlar) tek başlıkta toplanır
+  const { data: loose, error: e2 } = await db.from("works")
+    .select("rank,title,medium,creator,year,note,ext_id,poster,created_at").eq("user_id", first.user_id).is("item_id", null).order("created_at").limit(500);
+  if (e2) throw new Error(e2.message);
+  return loose.length ? [...data, { id: "elle", title: null, summary: null, source_url: null, thumbnail: null, created_at: loose[0].created_at, works: loose }] : data;
 }
 
 interface Media { videoUrl?: string; displayUrl?: string }
@@ -56,7 +60,7 @@ Deno.serve(async (req) => {
     const kids = post.childPosts?.length ? post.childPosts : [post];
     const videos = kids.map((c) => c.videoUrl).filter(Boolean);
     const images = [...kids.filter((c) => !c.videoUrl).map((c) => c.displayUrl), ...(post.childPosts?.length ? [] : post.images || [])].filter(Boolean);
-    return json({ caption: String(post.caption || "").slice(0, 8000), author: post.ownerUsername || null, images: [...new Set(images)].slice(0, 20), videos: [...new Set(videos)].slice(0, 3) });
+    return json({ caption: String(post.caption || "").slice(0, 8000), author: post.ownerUsername || null, cover: kids[0].displayUrl || post.displayUrl || null, images: [...new Set(images)].slice(0, 20), videos: [...new Set(videos)].slice(0, 3) });
   } catch (e) {
     console.error((e as Error).message);
     return json({ error: "İstek zamanında tamamlanamadı." }, 504);

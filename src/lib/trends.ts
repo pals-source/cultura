@@ -42,6 +42,9 @@ export async function refreshTrends(force = false): Promise<Trends | null> {
   return t;
 }
 
+/** Eldeki bilgi korunur, yalnızca boş alanlar tamamlanır. */
+const fill = (s: Suggestion, more: Partial<Suggestion>): Suggestion => ({ ...more, ...Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined)) } as Suggestion);
+
 export const suggestionKey = (s: Suggestion) => `${s.type}:${normalize(s.title)}:${s.year ?? ''}`;
 
 /** Yalnızca aynı ada (ve varsa yakın yıla) sahip sonucu kabul eder; benzer isimli başka yapımı göstermektense boş döner. */
@@ -57,7 +60,7 @@ export async function resolveSuggestion(s: Suggestion): Promise<Suggestion> {
   if (s.poster && s.overview) return s;
   const key = `res:${suggestionKey(s)}`;
   const hit = (await db.local.get(key))?.value as Partial<Suggestion> | undefined;
-  if (hit) return { ...s, ...hit };
+  if (hit) return fill(s, hit);
   let found: Partial<Suggestion> | undefined;
   if (s.type === 'book') {
     const b = await getBookInfo(s.title, s.creator);
@@ -68,5 +71,5 @@ export async function resolveSuggestion(s: Suggestion): Promise<Suggestion> {
   }
   if (!found) return s;
   await db.local.put({ key, value: found });
-  return { ...s, ...found };
+  return fill(s, found);
 }

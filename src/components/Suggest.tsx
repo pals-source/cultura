@@ -16,8 +16,8 @@ export const fromHit = (h: MediaHit): Suggestion => ({
   year: h.year, tmdbId: h.tmdbId, poster: h.poster, overview: h.overview,
 });
 
-/** Afiş ve konuları sırayla tamamlar; geldikçe ekranda belirir. */
-export function useResolved(items: Suggestion[]): Suggestion[] {
+/** Afiş ve konuları sırayla tamamlar; geldikçe ekranda belirir. Uzun listelerde yalnızca afişi eksik olanlar aranır. */
+export function useResolved(items: Suggestion[], posterOnly = false): Suggestion[] {
   const [map, setMap] = useState<Record<string, Suggestion>>({});
   const keys = items.map(suggestionKey).join('|');
   useEffect(() => {
@@ -25,6 +25,7 @@ export function useResolved(items: Suggestion[]): Suggestion[] {
     (async () => {
       for (const s of items) {
         if (!live) return;
+        if (posterOnly && s.poster) continue;
         try { const r = await resolveSuggestion(s); if (live && r !== s) setMap((m) => ({ ...m, [suggestionKey(s)]: r })); } catch { /* bilgisi olmadan da gösterilir */ }
       }
     })();
@@ -54,7 +55,7 @@ export async function addSuggestion(s: Suggestion, status: Status): Promise<stri
 }
 
 /** Bir öneriye dokununca açılan tanıtım: konu, neden önerildiği, tek dokunuşla ekleme. */
-export function SuggestionSheet({ s: raw, source, onClose }: { s: Suggestion; source?: { name: string; url: string }; onClose: () => void }) {
+export function SuggestionSheet({ s: raw, source, onRemove, onClose }: { s: Suggestion; source?: { name: string; url: string }; onRemove?: () => void; onClose: () => void }) {
   const nav = useNavigate();
   const one = useMemo(() => [raw], [raw]);
   const [s] = useResolved(one);
@@ -93,6 +94,7 @@ export function SuggestionSheet({ s: raw, source, onClose }: { s: Suggestion; so
           {source && <p className="source">Kaynak: <a href={source.url} target="_blank" rel="noreferrer">{source.name}</a></p>}</div>}
         {s.overview ? <div className="card"><h3>Konusu</h3><More text={s.overview} lines={7} /><p className="source">Kaynak: {s.type === 'book' ? 'Google Books' : 'TMDB'}</p></div>
           : <p className="muted small" style={{ margin: 0 }}>Bunun için kayıtlı bir konu özeti bulunamadı.</p>}
+        {onRemove && <button className="btn danger block" onClick={() => { onRemove(); onClose(); }}>Bu öneriyi listeden çıkar</button>}
       </div>
     </Sheet>
   );

@@ -1,0 +1,77 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { db, withoutTracking } from '../db/db';
+import type { Post } from '../db/types';
+import { collectWorks, deletePost, fromSaved, getScan, importSaved, savePost, startScan } from './posts';
+import { merge, readLocal, samePayload, writeLocal, type Payload } from './sync';
+
+const server = vi.hoisted(() => ({ fetchSaved: vi.fn(), startVideo: vi.fn(), fetchJob: vi.fn(), forgetJob: vi.fn(), readPost: vi.fn(), askAI: vi.fn(), Offline: class extends Error {} }));
+vi.mock('./server', () => server);
+vi.mock('./sync', async (orig) => ({ ...(await orig<object>()), getSyncState: () => ({ status: 'ok' }) }));
+const mem = new Map<string, string>();
+(globalThis as any).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => mem.set(k, v), removeItem: (k: string) => mem.delete(k) };
+beforeEach(async () => { await withoutTracking(() => Promise.all(db.tables.map((t) => t.clear()))); mem.clear(); server.readPost.mockRejectedValue(new Error('x')); });
+
+const post = (id: string, items: Post['items']): Post => ({ id, source: 'instagram', items, createdAt: `2027-01-0${id}T00:00:00Z`, updatedAt: '' });
+const ROW = { id: 'a', title: 'Kitaplar', source_url: 'https://www.instagram.com/p/DhpZVDlkTmW/?igsh=1', created_at: '2026-12-01T10:00:00+00:00', works: [
+  { rank: 2, title: 'Örnek Dizi', medium: 'dizi', year: '2022-present', ext_id: 'tmdb:tv:7', note: 'iyi' }, { rank: 1, title: 'Örnek Kitap', medium: 'kitap', year: null, ext_id: 'ol:x', poster: 'javascript:x' }, { rank: 3, title: 'X', medium: 'oyun' }] };
+
+describe('yapımlar', () => {
+  it('aynı yapımı birleştirir, en çok geçeni öne alır', () => {
+    const w = collectWorks([
+      post('1', [{ type: 'book', title: 'İnsan ve “Herkes”', creator: 'Ayşe Örnek' }, { type: 'film', title: 'Dune', year: 1984 }]),
+      post('2', [{ type: 'film', title: 'Dune', year: 2021, tmdbId: 5 }, { type: 'book', title: 'İnsan ve "Herkes"', year: 2020, creator: 'A. Örnek' }]),
+      post('3', [{ type: 'film', title: 'Çöl Gezegeni', local: 'Dune', year: 2021 }]),
+    ]);
+    expect(w.map((x) => [x.s.title, x.s.year, x.posts.length])).toEqual([['Çöl Gezegeni', 2021, 2], ['İnsan ve "Herkes"', 2020, 2], ['Dune', 1984, 1]]);
+    expect(w[0].s.tmdbId).toBe(5);
+  });
+});
+
+describe('Kaydet', () => {
+  it('kayıtları çevirir', () => {
+    const [p, ...rest] = fromSaved([ROW, null, { id: 'b', created_at: 'x', works: [] }]);
+    expect(rest).toEqual([]);
+    expect(p).toMatchObject({ id: 'kaydet:a', source: 'instagram', title: 'Kitaplar' });
+    expect(p.items).toEqual([{ type: 'book', title: 'Örnek Kitap' }, { type: 'series', title: 'Örnek Dizi', year: 2022, why: 'iyi', tmdbId: 7 }]);
+  });
+  it('başka cihazda silinen gönderiyi geri getirmez', async () => {
+    server.fetchSaved.mockResolvedValue({ posts: [ROW, { ...ROW, id: 'c', source_url: null }] });
+    await db.tombstones.put({ key: 'posts:kaydet:c', table: 'posts', id: 'kaydet:c', at: Date.now() });
+    await importSaved();
+    expect((await db.posts.toArray()).map((p) => p.id)).toEqual(['kaydet:a']);
+  });
+});
+
+describe('inceleme', () => {
+  const url = 'https://www.instagram.com/p/DhpZVDlkTmW/';
+  it('sonucu gönderiye yazar; aynı bağlantı ikinci kez kaydedilmez', async () => {
+    server.startVideo.mockResolvedValue({}); server.fetchJob.mockResolvedValue({ answer: '{"title":"Başlık","summary":"Öz","items":[{"type":"film","title":"Dune"}]}' });
+    const p = await savePost(`${url}?img_index=2`);
+    await startScan(p);
+    expect(server.startVideo.mock.calls[0][1]).toBe(url);
+    expect(await db.posts.get(p.id)).toMatchObject({ title: 'Başlık', summary: 'Öz', items: [{ title: 'Dune' }] });
+    expect(await getScan(p.id)).toBeUndefined();
+    expect((await savePost(`bak ${url}?x=1`)).id).toBe(p.id);
+  });
+  it('hata gönderiyi bozmaz, silinen gönderiye sonuç yazılmaz', async () => {
+    server.fetchJob.mockResolvedValue({ error: 'olmadı' });
+    const p = await savePost(url);
+    await startScan(p);
+    expect((await getScan(p.id))?.error).toBe('olmadı');
+    server.fetchJob.mockImplementation(async () => { await deletePost(p.id); return { answer: '{"items":[]}' }; });
+    await startScan(p);
+    expect(await db.posts.count()).toBe(0);
+    expect(await getScan(p.id)).toBeUndefined();
+  });
+});
+
+it('gönderi tablosu olmayan eski senkron dosyasıyla birleşir', async () => {
+  await savePost('metin');
+  const local = await readLocal();
+  const remote = JSON.parse(JSON.stringify(local)) as Payload;
+  delete (remote.data as Partial<Payload['data']>).posts;
+  const m = merge(local, remote);
+  expect(samePayload(remote, m)).toBe(false);
+  await writeLocal(local, m);
+  expect(await db.posts.count()).toBe(1);
+});

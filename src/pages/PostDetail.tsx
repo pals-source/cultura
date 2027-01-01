@@ -1,0 +1,92 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import Icon from '../components/Icon';
+import { findOwned, SuggestionSheet, useResolved } from '../components/Suggest';
+import { confirmDelete, IconButton, More, PageHeader } from '../components/ui';
+import { addPlanned, WorkRow } from '../components/Works';
+import { db } from '../db/db';
+import { MAX_SHOTS } from '../lib/post';
+import { cancelScan, deletePost, getScan, postTitle, removeItem, SOURCES, startScan } from '../lib/posts';
+import { formatDate, today } from '../lib/text';
+import type { Suggestion } from '../lib/trends';
+import { Thumb } from './Suggestions';
+
+/** Gönderinin özeti ve içindeki öneriler. */
+export default function PostDetail() {
+  const id = useParams().id!;
+  const nav = useNavigate();
+  const p = useLiveQuery(async () => (await db.posts.get(id)) ?? null, [id]);
+  const scan = useLiveQuery(() => getScan(id), [id]);
+  const contents = useLiveQuery(() => db.contents.toArray(), []);
+  const items = useResolved(p?.items ?? [], true);
+  const [open, setOpen] = useState<Suggestion | null>(null);
+  const [left, setLeft] = useState(0);
+  const [err, setErr] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+  const back = { to: '/kesfet/oneriler', label: 'Öneriler' };
+  if (!p) return <><PageHeader title={p === null ? 'Gönderi bulunamadı' : ' '} back={back} /></>;
+
+  const running = !!scan && !scan.error;
+  const missing = contents ? items.filter((s) => !findOwned(contents, s)) : [];
+  const day = today(new Date(p.createdAt));
+
+  async function addAll() {
+    setErr('');
+    const failed: string[] = [];
+    for (let i = 0; i < missing.length; i++) { setLeft(missing.length - i); try { await addPlanned(missing[i]); } catch { failed.push(missing[i].title); } }
+    setLeft(0);
+    if (failed.length) setErr(`Eklenemedi: ${failed.join(', ')}. Yeniden dene.`);
+  }
+  const shots = (files: File[]) => { const l = files.filter((f) => f.type.startsWith('image/')).slice(0, MAX_SHOTS); if (l.length) void startScan(p!, l); };
+  const pickShots = <button className="btn block" onClick={() => file.current?.click()}><Icon name="photo" size={20} />Ekran görüntülerini seç</button>;
+
+  return (
+    <>
+      <PageHeader title={postTitle(p)} back={back} actions={<IconButton icon="trash" label="Gönderiyi sil" onClick={() => { if (confirmDelete('Gönderi ve önerileri')) { void deletePost(p.id); nav('/kesfet/oneriler?g=gonderiler', { replace: true }); } }} />} />
+      <div className="stack post-page">
+        <p className="muted small" style={{ margin: '-6px 0 0' }}>{SOURCES[p.source]} · {day === today() ? 'bugün' : formatDate(day)} eklendi</p>
+        {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className="post-cover-link" aria-label="Gönderiyi aç"><Thumb p={p} className="thumb big" />{p.source === 'youtube' ? <span className="post-open"><Icon name="play" size={24} /></span> : <span className="post-open pill">Gönderiyi aç</span>}</a> : p.thumb && <Thumb p={p} className="thumb big" />}
+
+        {running ? (
+          <div className="card" role="status">
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="spin" /><h3>{p.source === 'youtube' ? 'Video izleniyor…' : 'Gönderi inceleniyor…'}</h3></div>
+            <p className="muted small" style={{ margin: '6px 0 12px' }}>{scan.job ? 'Uzunluğuna göre birkaç dakika sürebilir. Başka sayfaya geçebilirsin; sonuç burada seni bekler.' : 'Birazdan hazır. Bitene kadar uygulamayı kapatma.'}</p>
+            <button className="btn" onClick={() => cancelScan(p.id)}>Vazgeç</button>
+          </div>
+        ) : scan?.error ? (
+          <div className="card" role="alert">
+            <h3>İncelenemedi</h3>
+            <p className="muted small" style={{ margin: '4px 0 12px' }}>{scan.error}</p>
+            <div className="stack">
+              {(p.url || p.text) && <button className="btn primary block" onClick={() => startScan(p)}>Yeniden dene</button>}
+              {p.source !== 'youtube' && pickShots}
+            </div>
+          </div>
+        ) : !p.items && (
+          <div className="card">
+            <h3>Henüz incelenmedi</h3>
+            <p className="muted small" style={{ margin: '4px 0 12px' }}>İncelersen özetini ve içinde geçen film, dizi ve kitapları çıkarırım.</p>
+            <button className="btn primary block" onClick={() => startScan(p)}>Şimdi incele</button>
+          </div>
+        )}
+        <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { shots([...(e.target.files ?? [])]); e.target.value = ''; }} />
+
+        {p.summary && <div className="card"><h3>Özet</h3><More text={p.summary} lines={6} /></div>}
+        {p.items && (
+          <section>
+            <div className="section-head"><h2>{p.items.length ? `${p.items.length} öneri` : 'Öneri bulunamadı'}</h2>
+              {missing.length > 1 && <button className="link" disabled={left > 0} onClick={addAll}>{left ? `${left} kaldı…` : 'Hepsini ekle'}</button>}</div>
+            {err && <p className="error" role="alert">{err}</p>}
+            {!p.items.length && <p className="muted" style={{ marginTop: 0 }}>İçinde film, dizi ya da kitap adı bulamadım.</p>}
+            <div className="hits" style={{ marginTop: 0 }}>
+              {items.map((s) => <WorkRow key={`${s.type}${s.title}${s.year ?? ''}${s.creator ?? ''}`} s={s} contents={contents} onOpen={() => setOpen(s)} onError={setErr} />)}
+            </div>
+            {p.source !== 'podcast' && (p.url || p.text) && !running && <button className="btn block" style={{ marginTop: 16 }} onClick={() => startScan(p)}><Icon name="refresh" size={20} />Yeniden incele</button>}
+          </section>
+        )}
+      </div>
+      {open && <SuggestionSheet s={open} source={p.url ? { name: SOURCES[p.source], url: p.url } : undefined} onRemove={() => void removeItem(p, open)} onClose={() => setOpen(null)} />}
+    </>
+  );
+}

@@ -169,7 +169,7 @@ export default function AddSearch({ initialType, onClose }: { initialType?: Cont
         )}
       </div>
 
-      {post !== null && <FromPost initial={post} onClose={() => setPost(null)} />}
+      {post !== null && <FromPost initial={post} onClose={() => setPost(null)} onSaved={onClose} />}
       {scan && <Scanner onClose={() => setScan(false)} onResult={(isbn) => { setScan(false); setFilter('book'); setQ(isbn); }} />}
       {manual && (
         <ContentForm defaultType={manual.type} initialTitle={manual.title}
