@@ -14,6 +14,9 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let busy = false;
 /** Sunucuya ya da TMDB'ye ulaşılamayınca bir süre yeniden denenmez. */
 let pausedUntil = 0;
+/** Tek başına alınamayan kayıtlar: bir süre atlanır, ötekilerin puanını engellemez. */
+const failed = new Map<string, number>();
+const SKIP = 10 * 60_000;
 
 /** Puan yoksa ya da eskidiyse sıraya alır; gelince db.local'a yazılır. */
 export function wantRating(tmdbId: string) {
@@ -37,9 +40,17 @@ async function flush() {
 
 export async function loadRatings(tmdbIds: string[]) {
   const saved = (await db.local.bulkGet(tmdbIds.map(imdbKey))).map((r) => r?.value as ImdbInfo | undefined);
-  const stale = tmdbIds.map((tmdbId, i) => ({ tmdbId, old: saved[i] })).filter(({ old }) => !old || Date.now() - old.at > FRESH);
+  const stale = tmdbIds.map((tmdbId, i) => ({ tmdbId, old: saved[i] })).filter(({ tmdbId, old }) => (!old || Date.now() - old.at > FRESH) && Date.now() - (failed.get(tmdbId) ?? 0) > SKIP);
   for (let i = 0; i < stale.length; i += 10) {
-    const part = await Promise.all(stale.slice(i, i + 10).map(async ({ tmdbId, old }) => ({ tmdbId, id: old?.id ?? (await getImdbId(tmdbId)) })));
+    let error: unknown;
+    const bad: string[] = [];
+    const part = (await Promise.all(stale.slice(i, i + 10).map(async ({ tmdbId, old }) => {
+      try { return [{ tmdbId, id: old?.id ?? (await getImdbId(tmdbId)) }]; } catch (e) { error = e; bad.push(tmdbId); return []; }
+    }))).flat();
+    // Hiçbiri gelmediyse sorun büyük olasılıkla bağlantıdadır: biraz sonra hepsi yeniden denenir
+    if (!part.length && bad.length > 1) throw error;
+    for (const t of bad) failed.set(t, Date.now());
+    if (!part.length) continue;
     const ids = part.flatMap((p) => p.id ?? []);
     const ratings = ids.length ? await fetchRatings(ids) : {};
     await db.local.bulkPut(part.map(({ tmdbId, id }) => {

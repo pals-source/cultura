@@ -25,6 +25,13 @@ export function yearsWithData(contents: Content[], events: WatchEvent[]): number
   return [...ys].sort((a, b) => b - a);
 }
 
+/** Kaydı olan en yeni yıl; hiç kayıt yoksa bu yıl. */
+export function latestYear(contents: Content[], events: WatchEvent[]): number {
+  const now = new Date().getFullYear();
+  const has = (y: number) => contents.some((c) => c.status === 'completed' && c.type !== 'series' && yearOf(c.endDate) === y) || events.some((e) => yearOf(e.date) === y);
+  return yearsWithData(contents, events).find((y) => y <= now && has(y)) ?? now;
+}
+
 export function computeStats(year: number, contents: Content[], events: WatchEvent[], editions: BookEdition[]): YearStats {
   const done = contents.filter((c) => c.status === 'completed' && c.type !== 'series' && yearOf(c.endDate) === year);
   const ev = events.filter((e) => yearOf(e.date) === year);

@@ -10,7 +10,7 @@ describe('takvim', () => {
     const ev = buildEvents([series], [sub], '2026-12-03', 40);
     expect(ev.map((e) => [e.date, e.kind])).toEqual([['2026-12-10', 'premiere'], ['2026-12-15', 'renewal'], ['2026-12-17', 'episode']]);
     expect(ev[0].detail).toContain('3. sezon başlıyor');
-    expect(ev[2].detail).toBe('S03B02');
+    expect(ev[2].detail).toBe('3. sezon 2. bölüm');
   });
   it('ics üretir', () => {
     const ics = toIcs(buildEvents([series], [], '2026-12-03'));

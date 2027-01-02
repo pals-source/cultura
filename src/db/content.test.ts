@@ -6,7 +6,7 @@ import {
 } from './content';
 import { matches, today } from '../lib/text';
 import { daysUntil } from '../lib/money';
-import { computeStats, yearsWithData } from '../lib/stats';
+import { computeStats, latestYear, yearsWithData } from '../lib/stats';
 import type { MediaDetails } from '../lib/tmdb';
 import { createFromMedia } from './quickAdd';
 
@@ -106,6 +106,8 @@ describe('tamamlama', () => {
     const s = computeStats(new Date().getFullYear(), await db.contents.toArray(), await evs(id), []);
     expect(s.episodes).toBe(0);
     expect(yearsWithData([], await evs(id))).toEqual([new Date().getFullYear()]);
+    expect(latestYear([], [])).toBe(new Date().getFullYear());
+    expect(latestYear([{ type: 'film', status: 'completed', endDate: '2020-05-01' } as never], [])).toBe(2020);
     await watchEpisode(id, (await eps(id))[0].id); // tekrar izleme durumu bozmaz
     expect((await db.contents.get(id))?.status).toBe('completed');
   });

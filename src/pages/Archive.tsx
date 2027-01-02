@@ -4,11 +4,12 @@ import { Route, Routes, useLocation } from 'react-router-dom';
 import { useAdd } from '../components/add';
 import Icon from '../components/Icon';
 import { ArchiveSwitch } from '../components/Talk';
+import Duplicates from '../components/Duplicates';
 import { ManageCollections } from '../components/Collections';
 import { Chips, IconButton, PageHeader, Tile } from '../components/ui';
 import { db } from '../db/db';
 import { BOOK_FORMATS, CONTENT_TYPES, STATUSES, type BookFormat, type ContentType, type Status } from '../db/types';
-import { formatDate, matches } from '../lib/text';
+import { matches, shortDate } from '../lib/text';
 import { useAirInfo } from '../lib/airInfo';
 import { statusLabel, verbs } from '../lib/status';
 import type { Content } from '../db/types';
@@ -83,7 +84,7 @@ function ArchiveList() {
         <label className="searchfield" style={{ marginBottom: 14 }}><Icon name="search" size={19} />
           <input type="search" placeholder="Arşivinde ara" value={q} onChange={(e) => upd('a.q', setQ)(e.target.value)} aria-label="Arşivinde ara" /></label>
         <Chips value={type} options={CONTENT_TYPES} onChange={upd('a.type', (v: ContentType | '') => { setType(v); if (v !== 'book') upd('a.format', setFormat)(''); if (v && v !== 'series' && (status === 'new' || status === 'soon')) upd('a.status', setStatus)(''); })} all="Tümü" />
-        <div className="row" style={{ marginBottom: 18 }}>
+        <div className={'row filters' + (type === 'book' ? ' many' : '')}>
           <select className={'pill-select' + (status ? ' set' : '')} value={status} onChange={(e) => upd('a.status', setStatus)(e.target.value as Filter)} aria-label="Durum">
             <option value="">Her durum</option>
             {Object.entries(filterLabels(type)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -101,9 +102,10 @@ function ArchiveList() {
               {Object.entries(BOOK_FORMATS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           )}
-          <span className="muted small" style={{ marginLeft: 'auto' }}>{items.length} içerik</span>
+          <span className="muted small" style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}>{items.length} içerik</span>
         </div>
       </>}
+      {contents && <Duplicates contents={contents} />}
       {managing && <ManageCollections onClose={() => setManaging(false)} />}
 
       {contents === undefined ? null : none ? (
@@ -118,7 +120,7 @@ function ArchiveList() {
           {items.map((c) => {
             const a = airInfo.get(c.id);
             return <Tile key={c.id} c={c} to={`/arsiv/${c.id}`} progress={c.status === 'in_progress' ? c.progress : undefined}
-              note={status === 'soon' && a?.soon ? `${a.soon.label} · ${formatDate(a.soon.date)}` : a?.newEp ? <span style={{ color: 'var(--primary)', fontWeight: 600 }}>Yeni bölüm</span> : c.rating ? `★ ${c.rating} · ${statusLabel(c)}` : statusLabel(c)} />;
+              note={status === 'soon' && a?.soon ? `${shortDate(a.soon.date)} · ${a.soon.episode}. bölüm` : a?.newEp ? <span style={{ color: 'var(--primary)', fontWeight: 600 }}>Yeni bölüm</span> : c.rating ? `★ ${c.rating} · ${statusLabel(c)}` : statusLabel(c)} />;
           })}
         </div>
       )}

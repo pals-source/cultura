@@ -7,6 +7,7 @@ import ContentForm from '../components/ContentForm';
 import Icon from '../components/Icon';
 import { ImdbLine } from '../components/Imdb';
 import { findOwned, fromHit, SuggestionSheet } from '../components/Suggest';
+import Platforms from '../components/Platforms';
 import { confirmDelete, Field, More, numOrUndef, Poster, Progress, Section, Sheet, Tile, TopBar, useStuck } from '../components/ui';
 import {
   addQuote, addSeason, deleteContent, deleteEdition, deleteSeason, epLabel, isAired, nextEpisode, saveEdition,
@@ -78,7 +79,7 @@ export default function ContentDetail() {
           {c.creator && <p className="hero-meta" style={{ color: 'var(--text)' }}>{c.creator}</p>}
           <p className="hero-meta">{facts}</p>
           <ImdbLine tmdbId={tmdbId} />
-          {c.platform && <p className="hero-meta">{c.platform}</p>}
+          {!reads(c) && <Platforms tmdbId={tmdbId} saved={c.platform} />}
           <div className="hero-act">
             <PrimaryAction c={c} />
             <div className="quick">

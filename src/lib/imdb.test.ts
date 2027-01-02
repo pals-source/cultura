@@ -31,4 +31,14 @@ it('eskiyen puanı bilinen kimlikle yeniler, ulaşılamazsa eskisini korur', asy
   expect(await read('movie/1')).toMatchObject({ rating: 8.4 });
   expect(h.id).not.toHaveBeenCalled();
 });
+it('alınamayan tek kayıt ötekilerin puanını engellemez, bağlantı yoksa hepsi beklemeye alınır', async () => {
+  h.id.mockImplementation(async (t: string) => { if (t === 'tv/99') throw new Error('TMDB hatası (404).'); return 'tt0000001'; });
+  await loadRatings(['tv/99', 'movie/1']);
+  expect(await read('movie/1')).toMatchObject({ rating: 8.4 });
+  expect(await read('tv/99')).toBeUndefined();
+  await loadRatings(['tv/99']);
+  expect(h.id.mock.calls.filter(([t]) => t === 'tv/99')).toHaveLength(1);
+  h.id.mockRejectedValue(new Error('kapalı'));
+  await expect(loadRatings(['movie/5', 'movie/6'])).rejects.toThrow('kapalı');
+});
 it('puanı Türkçe ondalıkla yazar', () => { expect([ratingText(8), ratingText(8.45)]).toEqual(['8,0', '8,5']); });

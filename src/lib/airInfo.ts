@@ -6,7 +6,7 @@ import type { Content } from '../db/types';
 import { today } from './text';
 import { firstUnwatchedAired } from './tmdb';
 
-export interface AirInfo { newEp?: string; soon?: { label: string; date: string } }
+export interface AirInfo { newEp?: string; soon?: { season: number; episode: number; date: string } }
 
 export function useAirInfo(contents: Content[] | undefined) {
   const episodes = useLiveQuery(() => db.episodes.toArray(), []);
@@ -26,7 +26,7 @@ export function useAirInfo(contents: Content[] | undefined) {
       const n = c.airing.next;
       m.set(c.id, {
         newEp: first ? epLabel(first) : undefined,
-        soon: n && n.date >= todayIso ? { label: `S${String(n.season).padStart(2, '0')}B${String(n.episode).padStart(2, '0')}`, date: n.date } : undefined,
+        soon: n && n.date >= todayIso ? { season: n.season, episode: n.episode, date: n.date } : undefined,
       });
     }
     return m;

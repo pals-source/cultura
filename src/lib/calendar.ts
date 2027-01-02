@@ -1,11 +1,8 @@
 import type { Content, Subscription } from '../db/types';
-import { upcomingRenewal } from './money';
-import { displayTitle, today } from './text';
+import { money, upcomingRenewal } from './money';
+import { displayTitle, epText, today } from './text';
 
 export interface CalEvent { date: string; kind: 'episode' | 'premiere' | 'renewal'; title: string; detail: string; link?: string }
-
-const pad = (n: number) => String(n).padStart(2, '0');
-const label = (s: number, e: number) => `S${pad(s)}B${pad(e)}`;
 
 export function buildEvents(contents: Content[], subs: Subscription[], from: string, days = 90): CalEvent[] {
   const end = new Date(from + 'T00:00:00'); end.setDate(end.getDate() + days);
@@ -20,7 +17,7 @@ export function buildEvents(contents: Content[], subs: Subscription[], from: str
       const k = `${e.season}-${e.episode}`; if (seen.has(k)) continue; seen.add(k);
       out.push({
         date: e.date, kind: e.episode === 1 ? 'premiere' : 'episode', title: displayTitle(c).main,
-        detail: `${e.episode === 1 ? `${e.season}. sezon başlıyor · ` : ''}${label(e.season, e.episode)}${e.name && !/^(Bölüm|Episode) \d+$/.test(e.name) ? ` · ${e.name}` : ''}`,
+        detail: `${e.episode === 1 ? `${e.season}. sezon başlıyor` : epText(e.season, e.episode)}${e.name && !/^(Bölüm|Episode) \d+$/.test(e.name) ? ` · ${e.name}` : ''}`,
         link: `/arsiv/${c.id}`,
       });
     }
@@ -30,7 +27,7 @@ export function buildEvents(contents: Content[], subs: Subscription[], from: str
     let d = upcomingRenewal(s, new Date(from + 'T12:00:00'));
     let guard = 0;
     while (d && d <= endIso && guard++ < 2) {
-      out.push({ date: d, kind: 'renewal', title: s.name, detail: `Üyelik yenileniyor${s.amount !== null ? ` · ${s.amount.toLocaleString('tr-TR')} ${s.currency}` : ''}` });
+      out.push({ date: d, kind: 'renewal', title: s.name, detail: `Üyelik yenileniyor${s.amount !== null ? ` · ${money(s.amount, s.currency)}` : ''}` });
       const nx = new Date(d + 'T12:00:00'); nx.setDate(nx.getDate() + 1);
       d = upcomingRenewal(s, nx);
     }
