@@ -92,7 +92,7 @@ export default function FromPost({ initial = '', talk, onClose, onSaved }: { ini
         {err && <p className="error" role="alert">{err}</p>}
         {names.length > 0 && (
           <div><h3 style={{ marginBottom: 8 }}>Hangisi?</h3>
-            <div className="chips" style={{ flexWrap: 'wrap' }}>{names.map((n) => <button key={n} className="chip" onClick={() => lookup(n)}>{n}</button>)}</div></div>
+            <div className="chips wrap">{names.map((n) => <button key={n} className="chip" onClick={() => lookup(n)}>{n}</button>)}</div></div>
         )}
         {picked.length > 0 && <div className="hits" style={{ marginTop: 0 }}>{picked.map((s) => <WorkRow key={suggestionKey(s)} s={s} contents={contents} onOpen={() => setOpen(s)} onError={setErr} />)}</div>}
       </div>

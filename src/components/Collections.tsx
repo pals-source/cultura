@@ -34,7 +34,7 @@ export function CollectionPicker({ contentId }: { contentId: string }) {
   return (
     <div className="stack">
       {cols.length === 0 && <p className="muted" style={{ margin: 0 }}>İlk koleksiyonunu oluştur.</p>}
-      <div className="chips" style={{ flexWrap: 'wrap' }}>
+      <div className="chips wrap">
         {cols.map((c) => (
           <button key={c.id} className={'chip' + (mine.has(c.id) ? ' on' : '')} aria-pressed={mine.has(c.id)}
             onClick={() => toggleItem(c.id, contentId, !mine.has(c.id))}>
