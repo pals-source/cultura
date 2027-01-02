@@ -349,7 +349,7 @@ export function firstUnwatchedAired(st: { eps: { id: string; season: number; num
 
 /* ---------- Keşif ve içerik sayfası ---------- */
 
-export interface EpisodeInfo { number: number; name?: string; overview?: string; date?: string }
+export interface EpisodeInfo { number: number; name?: string; overview?: string; date?: string; /** dakika */ minutes?: number }
 
 const BACKDROP = 'https://image.tmdb.org/t/p/w1280';
 
@@ -371,8 +371,8 @@ export async function getImdbId(tmdbId: string): Promise<string | undefined> {
 }
 
 export async function getSeason(id: number, season: number, language = 'tr-TR'): Promise<EpisodeInfo[]> {
-  const s = await tmdb<{ episodes?: { episode_number: number; name?: string; overview?: string; air_date?: string }[] }>(`tv/${id}/season/${season}`, { language });
-  return (s.episodes ?? []).map((e) => ({ number: e.episode_number, name: e.name || undefined, overview: e.overview || undefined, date: e.air_date || undefined }));
+  const s = await tmdb<{ episodes?: { episode_number: number; name?: string; overview?: string; air_date?: string; runtime?: number | null }[] }>(`tv/${id}/season/${season}`, { language });
+  return (s.episodes ?? []).map((e) => ({ number: e.episode_number, name: e.name || undefined, overview: e.overview || undefined, date: e.air_date || undefined, minutes: e.runtime || undefined }));
 }
 
 /** TMDB kullanıcılarının bu hafta en çok ilgi gösterdikleri. */

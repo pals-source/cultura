@@ -69,11 +69,12 @@ export async function getSeasonInfo(c: Content, season: number): Promise<Episode
   const id = c.externalIds?.tmdb?.match(/^tv\/(\d+)$/)?.[1];
   if (!id) return [];
   const key = `season:${id}:${season}`;
-  const hit = (await db.local.get(key))?.value as { at: number; eps: EpisodeInfo[] } | undefined;
-  if (hit && Date.now() - hit.at < 2 * 864e5) return hit.eps;
+  const hit = (await db.local.get(key))?.value as { at: number; eps: EpisodeInfo[]; v?: number } | undefined;
+  // v yoksa bölüm süreleri eklenmeden önce kaydedilmiştir; beklemeden yenilenir
+  if (hit?.v === 1 && Date.now() - hit.at < 2 * 864e5) return hit.eps;
   try {
     const eps = await getSeason(Number(id), season);
-    await db.local.put({ key, value: { at: Date.now(), eps } });
+    await db.local.put({ key, value: { at: Date.now(), eps, v: 1 } });
     return eps;
   } catch { return hit?.eps ?? []; }
 }
