@@ -155,6 +155,22 @@ describe('Kaydet ile birleşme', () => {
     await pull(row);
     expect((await db.posts.toArray()).map((x) => x.id)).toEqual(['kaydet:z']);
   });
+  it('başka kategorideki kayıt gizlenir; kategorisi değişince ya da elle eklenince görünür', async () => {
+    const row = { id: 'fc', title: 'FC', summary: 'Ö', kind: 'egitim', source_url: 'https://youtube.com/shorts/abcdefghijk', created_at: '2026-12-02T00:00:00Z', works: [] };
+    const game = { name: 'FC27', type: 'genel' }, hidden = async () => (await db.posts.get('kaydet:fc'))?.aside;
+    // Önceki sürümde alınmış kart da gizlenir
+    await db.posts.bulkPut(fromSaved([row]));
+    expect(await hidden()).toBeUndefined();
+    await pull({ ...row, category: game });
+    expect(await hidden()).toBe(true);
+    await pull({ ...row, category: { name: 'Tarih', type: 'genel' } });
+    expect(await hidden()).toBeUndefined();
+    await pull({ ...row, category: game });
+    expect((await savePost('https://youtu.be/abcdefghijk')).aside).toBeUndefined();
+    await pull({ ...row, category: game });
+    expect(await hidden()).toBeUndefined();
+    expect(fromSaved([{ ...row, category: { name: 'Claude', type: 'genel' }, works: [w('A')] }, { ...row, category: { name: 'Kitaplar', type: 'kitap' } }, { ...row, category: null }]).map((p) => !!p.aside)).toEqual([true, false, false]);
+  });
   it('üst üste hata uyarı verir, düzelince kalkar', async () => {
     const go = async () => { vi.setSystemTime(t += 300_000); await syncSaved(); return savedBroken(await getSavedState()); };
     server.fetchSaved.mockRejectedValue(new Error('alınamadı'));

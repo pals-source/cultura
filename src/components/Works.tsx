@@ -8,7 +8,8 @@ import Icon from './Icon';
 import { addSuggestion, findOwned } from './Suggest';
 import { Poster } from './ui';
 
-export const usePosts = () => useLiveQuery(() => db.posts.orderBy('createdAt').reverse().toArray(), []);
+/** Gösterilecek gönderiler; yalnızca Kaydet'i ilgilendirenler dışarıda kalır. */
+export const usePosts = () => useLiveQuery(() => db.posts.orderBy('createdAt').reverse().filter((p) => !p.aside).toArray(), []);
 export function useWorks() {
   const posts = usePosts();
   return useMemo(() => posts && collectWorks(posts), [posts]);
