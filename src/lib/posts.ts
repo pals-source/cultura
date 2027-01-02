@@ -23,6 +23,12 @@ export async function savePost(input: string, known: Pick<Post, 'title' | 'thumb
   const url = cleanUrl(input), raw = urlOf(input);
   const text = (raw ? input.replace(raw, '') : input).trim() || undefined;
   const old = url && (await db.posts.filter((p) => !!p.url && cleanUrl(p.url) === url).first());
+  if (old && old.aside) {
+    // Kaydet'te başka bir kategoride durduğu için gizliydi; burada elle eklenince görünür kalır
+    const shown = { aside: undefined, scannedAt: old.scannedAt ?? now(), updatedAt: now() };
+    await db.posts.update(old.id, shown);
+    return { ...old, ...shown };
+  }
   if (old) return old;
   const post: Post = { id: newId(), source: sourceOf(url), url, text, ...known, thumb: known.thumb ?? youtubeThumb(url), createdAt: now(), updatedAt: now() };
   await db.posts.add(post);
@@ -175,8 +181,14 @@ const str = (v: unknown, max = 300) => (typeof v === 'string' && v.trim() ? v.tr
 const web = (v: unknown) => { const u = str(v, 2000); return u && /^https:\/\//.test(u) ? u : undefined; };
 const MEDIUM: Record<string, PostItem['type']> = { film: 'film', dizi: 'series', kitap: 'book' };
 
-/** Kaydet'te bu türdeki videolar bilgi değil; YouTube ve podcast bölümüne girmez */
+/** Kaydet'te bu türdeki videolar bilgi değil; içinde yapım geçmiyorsa gösterilmez */
 const ASIDE = ['tarif', 'spor', 'mekan', 'urun'];
+/** Cultura'yı ilgilendiren Kaydet kategorileri. Ötekiler (oyun, tarif, mekân, yazılım…) ve sonradan açılanlar yalnızca Kaydet'te kalır. */
+const TYPES = ['film', 'kitap', 'youtube'], NAMES = ['egitim', 'tarih', 'mimari', 'sanat', 'bilim', 'felsefe', 'edebiyat', 'kultur'];
+function outside(category: unknown): boolean {
+  const c = category as { type?: unknown; name?: unknown } | null | undefined;
+  return !!c && !TYPES.includes(String(c.type)) && !NAMES.includes(normalize(String(c.name ?? '')));
+}
 /** Kaydet'in kayıtlarını gönderiye çevirir; tanınmayan alanlar atlanır. */
 export function fromSaved(rows: unknown[]): Post[] {
   return rows.flatMap((x): Post[] => {
@@ -196,7 +208,7 @@ export function fromSaved(rows: unknown[]): Post[] {
     if (!id || !at || !(items.length || talk)) return [];
     const iso = new Date(at).toISOString();
     return [{ id: `kaydet:${id}`, source: sourceOf(url), url, title: str(r.title, 160) ?? (url ? undefined : 'Kaydet’e elle eklediklerin'), thumb: web(r.thumbnail) ?? youtubeThumb(url), summary: str(r.summary, 3000), items,
-      ...(video && { detail: toDetail({ points: r.steps, tips: r.tips, facts: r.facts, chapters: r.chapters, view: r.viewpoint }), channel: str(r.author), topic: str(r.subcategory, 60), minutes: toMinutes(r.duration), aside: ASIDE.includes(String(r.kind)) || undefined }), createdAt: iso, updatedAt: iso }];
+      ...(video && { detail: toDetail({ points: r.steps, tips: r.tips, facts: r.facts, chapters: r.chapters, view: r.viewpoint }), channel: str(r.author), topic: str(r.subcategory, 60), minutes: toMinutes(r.duration) }), aside: outside(r.category) || (video && !items.length && ASIDE.includes(String(r.kind))) || undefined, createdAt: iso, updatedAt: iso }];
   });
 }
 

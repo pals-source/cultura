@@ -157,7 +157,7 @@ export interface Post {
   channel?: string;
   topic?: string;
   minutes?: number;
-  /** Gezi, ürün gibi videolar; YouTube ve podcast bölümünde gösterilmez */
+  /** Kaydet'te kalması gereken kayıt (oyun, gezi, ürün…); hiçbir listede gösterilmez */
   aside?: boolean;
   /** Kaydet'ten gelen gönderide burada listeden çıkarılanlar; eşitlemede geri gelmez */
   removed?: PostItem[];

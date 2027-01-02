@@ -48,7 +48,7 @@ async function saved() {
   const first = await owner(db);
   if (!first) return [];
   const items = await all((a, b) => db.from("items")
-    .select("id,title,summary,source_url,thumbnail,created_at,kind,author,duration,subcategory,steps,tips,facts,chapters,viewpoint,works(rank,title,medium,creator,year,note,ext_id,poster,created_at)")
+    .select("id,title,summary,source_url,thumbnail,created_at,kind,author,duration,subcategory,steps,tips,facts,chapters,viewpoint,category:categories(name,type),works(rank,title,medium,creator,year,note,ext_id,poster,created_at)")
     .eq("user_id", first.user_id).eq("status", "hazir").order("created_at").order("id").range(a, b));
   // Yapım geçmeyen kayıtlardan yalnızca özeti olan video ve podcastler gider; tarif gibi kayıtlar Kaydet'te kalır
   const data = items.filter((x) => x.works.length || (x.summary?.trim() && TALK.test(x.source_url || "")));

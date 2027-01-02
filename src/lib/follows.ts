@@ -39,14 +39,13 @@ async function request(body: object) {
   const r = await callFollows<{ channels?: unknown; videos?: unknown }>(body);
   await db.local.put({ key: KEY, value: toFollows(r) });
 }
-let tried = 0;
-/** Yeni bölümlere bakar; 10 dakikada birden, hata sürüyorsa 2 dakikada birden sık sormaz. */
+let tried = 0, failed = false;
+/** Kaydet'teki son listeyi alır. Orada yapılan takip hemen görünsün diye yalnızca art arda sorma engellenir; kanalların yeni bölümlerine Kaydet işlevi zaten saatte bir bakar. */
 export async function refreshFollows(force = false) {
   if (getSyncState().status === 'off') return;
-  const last = await getFollows();
-  if (!force && ((last && Date.now() - last.at < 10 * 60_000) || Date.now() - tried < 2 * 60_000)) return;
+  if (!force && Date.now() - tried < (failed ? 120_000 : 15_000)) return;
   tried = Date.now();
-  await request({ action: 'takip', force });
+  try { await request({ action: 'takip', force }); failed = false; } catch (e) { failed = true; throw e; }
 }
 export const follow = (url: string) => request({ action: 'takipEkle', url });
 export const unfollow = (id: string) => request({ action: 'takipCik', id });
