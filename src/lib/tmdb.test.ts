@@ -8,6 +8,10 @@ describe('TMDB', () => {
     expect(spellings('yer alti')).toEqual(['yer alti', 'yer altı', 'yeraltı']);
     expect(spellings('Leyla')).toEqual(['Leyla']);
   });
+  it('aynı adlılarda çok bilinen önce gelir', () => {
+    const h = (tmdbId: number, year: number, popularity: number) => ({ tmdbId, kind: 'movie' as const, title: 'Inception', year, popularity });
+    expect(rankHits('inception', [h(1, 2024, 0.1), h(2, 2010, 90)]).map((x) => x.tmdbId)).toEqual([2, 1]);
+  });
   it('IMDb ve TMDB bağlantılarını tanır', () => {
     expect(mediaLinks('https://www.imdb.com/title/tt3921314/?ref_=ext_shr_lnk https://m.imdb.com/title/tt0430377/')).toEqual(['tt3921314', 'tt0430377']);
     expect(mediaLinks('https://www.themoviedb.org/tv/309328-yeralti')).toEqual(['tv/309328']);

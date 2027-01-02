@@ -15,6 +15,7 @@ export interface MediaHit {
   year?: number;
   poster?: string;
   overview?: string;
+  popularity?: number;
 }
 
 export interface MediaDetails {
@@ -113,7 +114,7 @@ export async function testTmdbKey(k: string) {
 
 const yearOf = (d?: string) => (d && /^\d{4}/.test(d) ? Number(d.slice(0, 4)) : undefined);
 
-interface SearchRes { results: { id: number; media_type?: string; title?: string; name?: string; original_title?: string; original_name?: string; release_date?: string; first_air_date?: string; poster_path?: string | null; overview?: string }[] }
+interface SearchRes { results: { id: number; media_type?: string; title?: string; name?: string; original_title?: string; original_name?: string; release_date?: string; first_air_date?: string; poster_path?: string | null; overview?: string; popularity?: number }[] }
 
 export function mapSearch(j: SearchRes, kind?: 'movie' | 'tv'): MediaHit[] {
   return (j.results ?? []).flatMap((r) => {
@@ -127,6 +128,7 @@ export function mapSearch(j: SearchRes, kind?: 'movie' | 'tv'): MediaHit[] {
       year: yearOf(r.release_date ?? r.first_air_date),
       poster: r.poster_path ? IMG + r.poster_path : undefined,
       overview: r.overview,
+      popularity: r.popularity,
     }];
   });
 }
@@ -153,17 +155,18 @@ export function spellings(query: string): string[] {
 
 const squash = (s?: string) => normalize(s).replace(/[^\p{L}\p{N}]+/gu, '');
 
-const isExact = (query: string, h: MediaHit) => [h.title, h.originalTitle].some((t) => squash(t) === squash(query));
-
-/** Adı tam tutanlar en üstte (yenisi önce), sonra o adla başlayanlar; gerisi TMDB sırasıyla. */
-export function rankHits(query: string, hits: MediaHit[]): MediaHit[] {
+/** 0: ad tam tutuyor, 1: o adla başlıyor, 2: diğerleri. */
+export function matchTier(query: string, ...names: (string | undefined)[]): number {
   const q = squash(query);
-  const score = (h: MediaHit) => {
-    const names = [squash(h.title), squash(h.originalTitle)];
-    return isExact(query, h) ? 0 : names.some((n) => n.startsWith(q)) ? 1 : 2;
-  };
-  return hits.map((h, i) => ({ h, i, s: score(h) }))
-    .sort((a, b) => a.s - b.s || (a.s === 0 ? (b.h.year ?? 0) - (a.h.year ?? 0) : 0) || a.i - b.i).map((x) => x.h);
+  const all = names.map(squash);
+  return all.includes(q) ? 0 : all.some((n) => n.startsWith(q)) ? 1 : 2;
+}
+const tierOf = (query: string, h: MediaHit) => matchTier(query, h.title, h.originalTitle);
+
+/** Adı tam tutanlar en üstte, sonra o adla başlayanlar. Aynı adlılarda çok bilinen önce gelir; gerisi TMDB sırasıyla. */
+export function rankHits(query: string, hits: MediaHit[]): MediaHit[] {
+  return hits.map((h, i) => ({ h, i, s: tierOf(query, h) }))
+    .sort((a, b) => a.s - b.s || (a.s === 0 ? (b.h.popularity ?? 0) - (a.h.popularity ?? 0) || (b.h.year ?? 0) - (a.h.year ?? 0) : 0) || a.i - b.i).map((x) => x.h);
 }
 
 export async function searchMedia(query: string, kind?: 'movie' | 'tv'): Promise<MediaHit[]> {
@@ -175,7 +178,7 @@ export async function searchMedia(query: string, kind?: 'movie' | 'tv'): Promise
     // Türkçe ve İngilizce aramayı birlikte yap: Türkçe ad + (yoksa) İngilizce afiş
     const first = await Promise.allSettled([find(k, typed, 'tr-TR'), find(k, typed, 'en-US')]);
     // Adı tam tutan yoksa öteki yazımlar da aranır
-    const exact = first.some((l) => l.status === 'fulfilled' && l.value.some((h) => isExact(query, h)));
+    const exact = first.some((l) => l.status === 'fulfilled' && l.value.some((h) => tierOf(query, h) === 0));
     return exact ? first : [...first, ...(await Promise.allSettled(others.map((q) => find(k, q, 'tr-TR'))))];
   }))).flat();
   const ok = lists.flatMap((l) => (l.status === 'fulfilled' ? [l.value] : []));
