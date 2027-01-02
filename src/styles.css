@@ -284,13 +284,15 @@ input[type='range'] { accent-color: var(--primary); }
 .quick .q small { font-size: .75rem; font-weight: 500; color: var(--muted); }
 .quick .q select, .quick .q input { position: absolute; inset: 0; opacity: 0; height: 100%; cursor: pointer; }
 .quick .q:focus-within { outline: 3px solid color-mix(in srgb, var(--primary) 55%, transparent); }
-.eps .ep { position: relative; display: flex; gap: 12px; padding: 12px 16px 12px 8px; align-items: flex-start; }
-.eps .ep + .ep { border-top: .5px solid var(--border); }
+/* Dizi bölümleri (.group.eps). Özetler sayfasının .eps/.ep kartlarından ayrı durur. */
+.group.eps { display: block; }
+.group.eps .ep { position: relative; display: flex; gap: 12px; padding: 12px 16px 12px 8px; align-items: flex-start; background: none; border-radius: 0; }
+.group.eps .ep + .ep { border-top: .5px solid var(--border); }
 .ep-check { width: 44px; height: 44px; margin: -8px 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; }
 .ep-check i { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--faint); display: grid; place-items: center; color: transparent; transition: background .2s, border-color .2s, transform .2s var(--spring); }
 .ep-check:active i { transform: scale(.85); }
 .ep-check.on i { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
-.ep-main { flex: 1; min-width: 0; }
+.group.eps .ep-main { display: block; }
 .ep-name { font-weight: 600; line-height: 1.3; }
 .ep.next .ep-name { color: var(--primary); }
 .quote { border-left: 3px solid var(--primary); padding: 2px 0 2px 14px; margin: 14px 0; }
