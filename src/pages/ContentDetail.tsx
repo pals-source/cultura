@@ -18,6 +18,7 @@ import { BOOK_FORMATS, CONTENT_TYPES, type BookFormat, type Content, type Status
 import { localDate } from '../lib/discover';
 import { getExtras, getSeasonInfo, type Extras } from '../lib/extras';
 import { statusOptions } from '../lib/status';
+import { formatMinutes } from '../lib/talks';
 import { displayTitle, formatDate } from '../lib/text';
 import type { EpisodeInfo, MediaHit } from '../lib/tmdb';
 
@@ -363,7 +364,10 @@ function SeriesSection({ c }: { c: Content }) {
                 <button className={'ep-check' + (on ? ' on' : '')} aria-pressed={on} aria-label={`${epLabel(e)} izlendi`} onClick={() => tap(e.id)}><i><Icon name="check" size={16} /></i></button>
                 <div className="ep-main">
                   <div className="ep-name">{e.number}. {i?.name ?? 'Bölüm'}{n > 1 && <span className="muted small"> ×{n}</span>}</div>
-                  {i?.date && <div className="small muted">{isAired(c.airing, e) ? formatDate(i.date) : `${formatDate(i.date)} tarihinde yayınlanacak`}</div>}
+                  {(i?.date || i?.minutes) && <div className="small muted">{[
+                    i.date && (isAired(c.airing, e) ? formatDate(i.date) : `${formatDate(i.date)} tarihinde yayınlanacak`),
+                    i.minutes && formatMinutes(i.minutes),
+                  ].filter(Boolean).join(' · ')}</div>}
                   {i?.overview && (canSee ? <p className="small muted" style={{ margin: '4px 0 0' }}>{i.overview}</p>
                     : <button className="link" style={{ padding: '4px 0', fontSize: '.875rem' }} onClick={() => setPeek(new Set(peek).add(e.id))}>Özeti göster (izlemedin)</button>)}
                 </div>
