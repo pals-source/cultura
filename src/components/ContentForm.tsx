@@ -4,9 +4,11 @@ import type { MediaDetails } from '../lib/tmdb';
 import { today } from '../lib/text';
 import MediaLookup from './MediaLookup';
 import { db } from '../db/db';
+import { findSame } from '../db/duplicates';
+import { statusLabel, statusOptions } from '../lib/status';
 import type { BookHit } from '../lib/books';
 import BookLookup from './BookLookup';
-import { BOOK_FORMATS, CONTENT_TYPES, STATUSES, type BookFormat, type Content, type ContentType, type Status } from '../db/types';
+import { BOOK_FORMATS, CONTENT_TYPES, type BookFormat, type Content, type ContentType, type Status } from '../db/types';
 import { Field, numOrUndef, Sheet } from './ui';
 
 const CREATOR_LABEL: Record<ContentType, string> = {
@@ -94,6 +96,10 @@ export default function ContentForm({
       originalTitle: f.originalTitle.trim() || undefined,
       ...(media ? { externalIds: { ...initial?.externalIds, tmdb: media.tmdbId }, platformCheckedAt: today() } : {}),
     };
+    if (!initial) {
+      const same = findSame(await db.contents.toArray(), data);
+      if (same && !window.confirm(`“${same.title}” arşivinde zaten var (${statusLabel(same)}). Yine de ikinci kez eklensin mi?`)) return;
+    }
     let id = initial?.id;
     if (id) await updateContent(id, data);
     else id = await createContent(data);
@@ -146,7 +152,7 @@ export default function ContentForm({
         </Field>
         <Field label="Durum">
           <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as Status, endDate: e.target.value === 'completed' && !f.endDate ? today() : f.endDate })}>
-            {Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(statusOptions(t)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Field>
         <Field label={VIDEO.includes(t) ? "Türkçe adı / başlık" : "Başlık"} wide>

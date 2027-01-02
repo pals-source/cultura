@@ -5,7 +5,7 @@ import Title from '../components/Title';
 import { PageHeader, Segmented } from '../components/ui';
 import { db } from '../db/db';
 import { money, summarize } from '../lib/money';
-import { computeStats, yearsWithData } from '../lib/stats';
+import { computeStats, latestYear, yearsWithData } from '../lib/stats';
 
 const MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 
@@ -14,13 +14,18 @@ export default function Stats() {
     contents: await db.contents.toArray(), events: await db.watchEvents.toArray(),
     editions: await db.editions.toArray(), subs: await db.subscriptions.toArray(),
   }), []);
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [metric, setMetric] = useState<'done' | 'episodes'>('done');
+  const [picked, setYear] = useState<number | null>(null);
+  const [mode, setMetric] = useState<'done' | 'episodes' | null>(null);
   const [tip, setTip] = useState<number | null>(null);
   if (!data) return null;
 
   const years = yearsWithData(data.contents, data.events);
+  // Yılbaşında boş sayfa yerine son dolu yıl açılır
+  const thisYear = new Date().getFullYear();
+  const year = picked ?? latestYear(data.contents, data.events);
   const s = computeStats(year, data.contents, data.events, data.editions);
+  // Yalnızca bölüm izlenmişse boş grafik yerine bölümler gösterilir
+  const metric = mode ?? (s.episodes > 0 && s.monthly.every((m) => !m.done) ? 'episodes' : 'done');
   const hours = Math.round((s.filmMinutes + s.episodeMinutes) / 60);
   const cost = summarize(data.subs);
   const max = Math.max(1, ...s.monthly.map((m) => m[metric]));
@@ -33,6 +38,8 @@ export default function Stats() {
           {years.map((y) => <option key={y}>{y}</option>)}
         </select>} />
 
+      {picked === null && year < thisYear && <p className="small muted" style={{ margin: 0 }}>{thisYear} için henüz kayıt yok, {year} gösteriliyor.</p>}
+      {picked === null && year === thisYear && new Date().getMonth() === 0 && years.includes(year - 1) && <button className="btn block" onClick={() => setYear(year - 1)}>{year - 1} yılına bak</button>}
       <div className="stats">
         <Tile n={s.books} label="kitap bitti" sub={s.pages ? `${s.pages.toLocaleString('tr-TR')} sayfa` : undefined} />
         <Tile n={s.films} label="film izlendi" />

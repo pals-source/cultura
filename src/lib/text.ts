@@ -22,6 +22,11 @@ export function formatDate(iso?: string): string {
   return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** Yakın tarih: "5 Oca". Yıl yazılmaz. */
+export const shortDate = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+
+export const epText = (season: number, n: number) => `${season}. sezon ${n}. bölüm`;
+
 /** Görünen başlık: özgün ad kalın, Türkçe karşılığı altta. */
 export function displayTitle(c: { title: string; originalTitle?: string }): { main: string; sub?: string } {
   const o = c.originalTitle?.trim();

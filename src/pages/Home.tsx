@@ -16,7 +16,7 @@ import { useAirInfo } from '../lib/airInfo';
 import { dayTitle, getDiscover, type Discover } from '../lib/discover';
 import { getSavedState, savedBroken } from '../lib/posts';
 import { daysUntil, money, upcomingRenewal } from '../lib/money';
-import { displayTitle, formatDate, today as localDay } from '../lib/text';
+import { displayTitle, epText, formatDate, shortDate, today as localDay } from '../lib/text';
 import { getTrends, type Suggestion, type TrendGroup } from '../lib/trends';
 import { FeatureShelf } from './Discover';
 
@@ -61,7 +61,11 @@ export default function Home() {
   const backupAge = data.lastBackup ? daysUntil(localDay(), new Date(data.lastBackup)) : null;
   const empty = contents.length === 0 && data.subs.length === 0 && data.knowledgeCount === 0;
   const ev = disc?.events[0];
-  const when = (d: string) => (daysUntil(d) === 0 ? 'Bugün' : daysUntil(d) === 1 ? 'Yarın' : formatDate(d));
+  const when = (d: string) => (daysUntil(d) === 0 ? 'Bugün' : daysUntil(d) === 1 ? 'Yarın' : shortDate(d));
+  const coming = [
+    ...soon.map((c) => { const a = air.get(c.id)!.soon!; return { date: a.date, row: <Row key={c.id} icon="play" tone="blue" title={displayTitle(c).main} sub={epText(a.season, a.episode)} end={when(a.date)} to={`/arsiv/${c.id}`} /> }; }),
+    ...renewals.map(({ s, date }) => ({ date, row: <Row key={s.id} icon="card" tone="gray" title={`${s.name} yenileniyor`} sub={s.amount !== null ? money(s.amount, s.currency) : undefined} end={when(date)} to="/uyelikler" /> })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
   const today = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
@@ -108,12 +112,11 @@ export default function Home() {
         </div>
       )}
 
-      {(dueCards > 0 || soon.length > 0 || renewals.length > 0) && (
+      {(dueCards > 0 || coming.length > 0) && (
         <Section title="Yaklaşanlar" to="/takvim" more="Takvim">
           <div className="group">
             {dueCards > 0 && <Row icon="bulb" tone="orange" title={`${dueCards} bilgi kartı seni bekliyor`} sub="Birkaç dakikalık tekrar" to="/bilgi?kartlar" />}
-            {soon.map((c) => <Row key={c.id} icon="play" tone="blue" title={displayTitle(c).main} sub={`${air.get(c.id)!.soon!.label} yayınlanıyor`} end={when(air.get(c.id)!.soon!.date)} to={`/arsiv/${c.id}`} />)}
-            {renewals.map(({ s, date }) => <Row key={s.id} icon="card" tone="gray" title={`${s.name} yenileniyor`} sub={s.amount !== null ? money(s.amount, s.currency) : undefined} end={when(date)} to="/uyelikler" />)}
+            {coming.map((x) => x.row)}
           </div>
         </Section>
       )}

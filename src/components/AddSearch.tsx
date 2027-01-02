@@ -3,9 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { db } from '../db/db';
 import { urlOf } from '../lib/post';
+import { findBook } from '../db/duplicates';
 import { createFromBook, createFromMedia, findByTmdb } from '../db/quickAdd';
-import { CONTENT_TYPES, STATUSES, type ContentType } from '../db/types';
+import { CONTENT_TYPES, type Content, type ContentType } from '../db/types';
 import { cleanIsbn, searchBooks, type BookHit } from '../lib/books';
+import { statusLabel } from '../lib/status';
 import { matches } from '../lib/text';
 import { findByLinks, getMediaDetails, mediaLinks, NoTmdb, searchMedia, type MediaHit } from '../lib/tmdb';
 import ContentForm from './ContentForm';
@@ -17,6 +19,10 @@ import { Poster, Row } from './ui';
 
 type Filter = '' | 'book' | 'film' | 'series';
 const FILTERS: Record<Exclude<Filter, ''>, string> = { book: 'Kitap', film: 'Film', series: 'Dizi' };
+
+/** Sonucun arşivdeki kaydı; varsa ikinci kayıt açılmaz. */
+const ownedBy = (contents: Content[], r: Result) =>
+  r.media ? findByTmdb(contents, r.media.kind, r.media.tmdbId) : r.book && findBook(contents, r.book);
 
 interface Result { key: string; type: ContentType; title: string; local?: string; sub: string; img?: string; book?: BookHit; media?: MediaHit }
 
@@ -85,7 +91,7 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
     setAdding(r.key);
     try {
       let id: string;
-      const owned = r.media && findByTmdb(await db.contents.toArray(), r.media.kind, r.media.tmdbId);
+      const owned = ownedBy(await db.contents.toArray(), r);
       // Arşivde varsa ikinci kayıt açılmaz, var olan gösterilir
       if (owned) id = owned.id;
       else if (r.book) id = await createFromBook(r.book);
@@ -133,7 +139,7 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
             {inArchive.map((c) => (
               <Link key={c.id} to={`/arsiv/${c.id}`} onClick={onClose} className="hit" style={{ textDecoration: 'none' }}>
                 <Poster src={c.coverUrl} title={c.title} />
-                <span><b><Title c={c} className="" /></b><span className="small muted" style={{ display: 'block' }}>{CONTENT_TYPES[c.type]} · {STATUSES[c.status]}</span></span>
+                <span><b><Title c={c} className="" /></b><span className="small muted" style={{ display: 'block' }}>{CONTENT_TYPES[c.type]} · {statusLabel(c)}</span></span>
               </Link>
             ))}
           </div>
@@ -144,17 +150,17 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
         {results && (
           <div className="hits">
             {results.length === 0 && !busy && <p className="muted">{linked ? 'Bu bağlantıdaki yapım TMDB\'de bulunamadı. Adını yazarak ara.' : 'Sonuç bulunamadı.'}</p>}
-            {results.map((r) => (
+            {results.map((r) => { const owned = ownedBy(local, r); return (
               <button key={r.key} className="hit" onClick={() => add(r)} disabled={!!adding}>
                 <Poster src={r.img} title={r.title} />
                 <span style={{ flex: 1 }}>
                   <b>{r.title}</b>
                   {r.local && <span className="subtitle">{r.local}</span>}
-                  <span className="small muted" style={{ display: 'block' }}>{r.sub}</span>
+                  <span className="small muted" style={{ display: 'block' }}>{owned ? `Arşivinde · ${statusLabel(owned)}` : r.sub}</span>
                 </span>
-                <span className="add-plus" aria-hidden>{adding === r.key ? <span className="spin" /> : <Icon name="plus" size={18} />}</span>
+                <span className="add-plus" aria-hidden>{adding === r.key ? <span className="spin" /> : <Icon name={owned ? 'check' : 'plus'} size={18} />}</span>
               </button>
-            ))}
+            ); })}
           </div>
         )}
 

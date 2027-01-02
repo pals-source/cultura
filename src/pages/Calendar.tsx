@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import Icon, { type IconName } from '../components/Icon';
 import { IconButton, PageHeader, Segmented } from '../components/ui';
 import { db } from '../db/db';
 import { buildEvents, toIcs, type CalEvent } from '../lib/calendar';
@@ -8,7 +9,7 @@ import { localDate } from '../lib/discover';
 import { daysUntil } from '../lib/money';
 import { refreshAiring } from '../lib/tmdb';
 
-const ICON: Record<CalEvent['kind'], string> = { episode: '▶', premiere: '★', renewal: '◎' };
+const ICON: Record<CalEvent['kind'], IconName> = { episode: 'play', premiere: 'star', renewal: 'card' };
 
 function dayHeading(date: string) {
   const n = daysUntil(date);
@@ -55,7 +56,7 @@ export default function Calendar() {
               {list.map((e, i) => {
                 const body = (
                   <div className="cal-ev">
-                    <span className={'cal-ic ' + e.kind} aria-hidden>{ICON[e.kind]}</span>
+                    <span className={'cal-ic ' + e.kind} aria-hidden><Icon name={ICON[e.kind]} size={18} /></span>
                     <span><b>{e.title}</b><span className="small muted" style={{ display: 'block' }}>{e.detail}</span></span>
                   </div>
                 );

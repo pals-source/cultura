@@ -55,11 +55,13 @@ export default function PostDetail({ talk }: { talk?: boolean }) {
     <>
       <PageHeader title={postTitle(p)} back={back} actions={<IconButton icon="trash" label="Gönderiyi sil" onClick={() => { if (confirmDelete('Gönderi ve önerileri')) { void deletePost(p.id); nav(talk ? TALKS : '/kesfet/oneriler?g=gonderiler', { replace: true }); } }} />} />
       <div className="stack post-page">
+        <div className="stack">
         <p className="muted small" style={{ margin: '-6px 0 0' }}>{[p.channel ?? SOURCES[p.source], p.minutes && formatMinutes(p.minutes), p.topic].filter(Boolean).join(' · ')} ·  {day === today() ? 'bugün' : formatDate(day)} eklendi</p>
         {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className="post-cover-link" aria-label={openLabel(p)}><Thumb p={p} className={'thumb big' + (p.source === 'podcast' ? ' square' : '')} />{p.source === 'youtube' ? <span className="post-open"><Icon name="play" size={24} /></span> : p.source !== 'podcast' && <span className="post-open pill">Gönderiyi aç</span>}</a> : p.thumb && <Thumb p={p} className="thumb big" />}
 
         {p.url && isTalk(p) && <a className="btn primary block" href={p.url} target="_blank" rel="noreferrer"><Icon name={p.source === 'podcast' ? 'headphones' : 'play'} size={20} />{openLabel(p)}</a>}
-
+        </div>
+        <div className="stack">
         {running ? (
           <div className="card" role="status">
             <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="spin" /><h3>{p.source === 'youtube' ? 'Video izleniyor…' : p.source === 'podcast' ? 'Bölüm dinleniyor…' : 'Gönderi inceleniyor…'}</h3></div>
@@ -102,6 +104,7 @@ export default function PostDetail({ talk }: { talk?: boolean }) {
           </section>
         )}
         {p.items && (p.url || p.text) && !running && <button className="btn block" onClick={() => startScan(p)}><Icon name="refresh" size={20} />{isTalk(p) && !p.detail ? 'Bölümleri ve püf noktalarını çıkar' : 'Yeniden incele'}</button>}
+        </div>
       </div>
       {open && <SuggestionSheet s={open} source={p.url ? { name: SOURCES[p.source], url: p.url } : undefined} onRemove={() => void removeItem(p, open)} onClose={() => setOpen(null)} />}
     </>

@@ -109,10 +109,10 @@ async function seriesState(contentId: string) {
 
 /** "İzledim" denen dizide yayınlanmış bölümleri izlenmiş sayar.
  * Hiç bölüm takibi yoksa ne zaman izlendiği bilinmez: tarih boş kalır, istatistiği şişirmez. */
-export async function fillWatched(contentId: string) {
+export async function fillWatched(contentId: string, at?: string) {
   const { c, eps, events, watched } = await seriesState(contentId);
   if (!c) return;
-  const date = events.length ? now() : '';
+  const date = at ?? (events.length ? now() : '');
   const add: WatchEvent[] = eps.filter((e) => isAired(c.airing, e) && !watched.has(e.id))
     .map((e) => ({ id: `seen:${e.id}`, contentId, episodeId: e.id, date, ...(date && c.duration ? { minutes: c.duration } : {}) }));
   if (add.length) await db.watchEvents.bulkPut(add);

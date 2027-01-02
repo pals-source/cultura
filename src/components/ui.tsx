@@ -146,7 +146,7 @@ export function Tile({ c, to, onClick, note, progress }: { c: { title: string; o
   const t = displayTitle(c);
   const body = (
     <>
-      <span className="tile-art"><span className="art"><Poster src={c.coverUrl} title={t.main} type={c.type} /><ImdbBadge tmdbId={c.externalIds?.tmdb} /></span>{progress !== undefined && <Progress value={progress} />}</span>
+      <span className="tile-art"><span className="art"><Poster src={c.coverUrl} title={t.main} type={c.type} /><ImdbBadge tmdbId={c.externalIds?.tmdb} />{progress !== undefined && <Progress value={progress} />}</span></span>
       <span className="tile-title">{t.main}</span>
       {t.sub && <span className="tile-sub thin">{t.sub}</span>}
       {note && <span className="tile-sub">{note}</span>}
