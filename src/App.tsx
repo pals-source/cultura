@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import AddSearch from './components/AddSearch';
+import { watchKeyboard } from './lib/keyboard';
 import { AddContext } from './components/add';
 import JobNotice from './components/JobNotice';
 import Icon from './components/Icon';
@@ -75,6 +76,7 @@ export default function App() {
   const area = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   useKeyboardReset();
+  useEffect(watchKeyboard, []);
   const link = (to: string) => ({ to, className: `nav-link${to === tab ? ' active' : ''}`, 'aria-current': to === tab ? 'page' as const : undefined });
   const [adding, setAdding] = useState<{ type?: ContentType; query?: string } | null>(null);
   return (

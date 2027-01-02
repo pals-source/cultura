@@ -9,7 +9,7 @@ import { CONTENT_TYPES, type Content, type ContentType } from '../db/types';
 import { cleanIsbn, searchBooks, type BookHit } from '../lib/books';
 import { statusLabel } from '../lib/status';
 import { matches } from '../lib/text';
-import { findByLinks, getMediaDetails, mediaLinks, NoTmdb, searchMedia, type MediaHit } from '../lib/tmdb';
+import { findByLinks, getMediaDetails, matchTier, mediaLinks, NoTmdb, searchMedia, type MediaHit } from '../lib/tmdb';
 import ContentForm from './ContentForm';
 import FromPost, { PostRow } from './FromPost';
 import Icon from './Icon';
@@ -41,6 +41,9 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
   const nav = useNavigate();
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  // Sonuçlara bakarken klavye kapanır, liste bütün ekranı kullanır
+  const hideKeyboard = () => { if (document.activeElement === input.current) input.current?.blur(); };
   const [q, setQ] = useState(initialQuery);
   const [filter, setFilter] = useState<Filter>(initialType === 'book' || initialType === 'film' || initialType === 'series' ? initialType : '');
   const [books, setBooks] = useState<Result[] | null>(null);
@@ -61,6 +64,7 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
   useEffect(() => {
     const query = q.trim();
     setBooks(null); setMedia(null); setErrors([]);
+    body.current?.scrollTo(0, 0);
     if (query.length < 2) { setBusy(0); return; }
     const ctrl = new AbortController();
     const links = mediaLinks(query);
@@ -84,8 +88,10 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
     if (!books && !media) return null;
     const out: Result[] = [];
     for (let i = 0; i < Math.max(media?.length ?? 0, books?.length ?? 0); i++) out.push(...[media?.[i], books?.[i]].filter((r) => !!r));
-    return out;
-  }, [books, media]);
+    // Adı tutan kitap, film ve diziler üstte; yalnızca içinde geçenler altta
+    const tier = new Map(out.map((r) => [r, matchTier(q, r.title, r.local)]));
+    return out.sort((a, b) => tier.get(a)! - tier.get(b)!);
+  }, [books, media]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function add(r: Result) {
     setAdding(r.key);
@@ -115,13 +121,13 @@ export default function AddSearch({ initialType, initialQuery = '', onClose }: {
       <div className="sheet-head" style={{ paddingLeft: 16, touchAction: 'auto' }}>
         <label className="searchfield" style={{ flex: 1 }}>
           <Icon name="search" size={19} />
-          <input ref={input} type="search" value={q} onChange={(e) => { const v = e.target.value; if (urlOf(v) && !mediaLinks(v).length) { setQ(''); setPost(v.trim()); } else setQ(v); }} enterKeyHint="search"
+          <input ref={input} type="search" value={q} onChange={(e) => { const v = e.target.value; if (urlOf(v) && !mediaLinks(v).length) { setQ(''); setPost(v.trim()); } else setQ(v); }} enterKeyHint="search" onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
             placeholder="Ad ya da IMDb bağlantısı" aria-label="Eklemek için ara" autoFocus autoComplete="off" />
           {busy > 0 && <span className="spin" role="status" aria-label="Aranıyor" />}
         </label>
         <button className="link" onClick={onClose}>Vazgeç</button>
       </div>
-      <div className="sheet-body">
+      <div className="sheet-body" ref={body} onTouchMove={hideKeyboard}>
         <div className="chips">
           <button className={'chip' + (filter === '' ? ' on' : '')} onClick={() => setFilter('')}>Tümü</button>
           {(Object.keys(FILTERS) as Exclude<Filter, ''>[]).map((k) => (
